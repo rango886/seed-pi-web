@@ -1,211 +1,218 @@
 # seed-pi-web
 
-给 [pi](https://pi.dev) coding agent 做的网页界面。界面风格是亮色的 Dear ImGui：直角、紧凑、等宽字体。
+A self-hosted web workbench for the [pi](https://pi.dev) coding agent.
 
-**用的是原版 pi，不用改它。** 后端跑 `pi --mode rpc`，按公开的 RPC 协议收发 JSON；树导航通过启动时显式加载的项目自带扩展接入公开的 `ctx.navigateTree()`，不修改 pi、不安装全局扩展。pi 升级以后，一般不用跟着改。
+English | [简体中文](README.zh-CN.md)
 
-## 用法
+`seed-pi-web` runs unmodified `pi` instances over `pi --mode rpc` and exposes them through a multi-session browser interface with conversation tree navigation, an integrated file browser, read-only Git diffing, and a persistent web terminal.
 
-### 装成全局命令（推荐）
+---
+
+## Highlights
+
+- **Unmodified `pi` Compatibility** — Communicates strictly through `pi`'s documented RPC protocol, session JSONL format, and CLI flags, loading a bundled local extension (`server/extensions/conversation.js`) via CLI arguments for tree navigation without patching `pi` or installing global extensions.
+- **Lazy Process Lifecycle** — Opening historical sessions reads JSONL snapshots and `pi`'s local model catalog directly without spawning a subprocess. A `pi` process starts only when a message is sent or an interactive RPC action is triggered, and idles out automatically after a configurable timeout.
+- **Concurrent Sessions & Multi-Window Sync** — Multiple sessions in the same or different directories run independently in parallel. Multiple browser tabs or devices can view the same live session with real-time streaming sync and single-owner control handoff (`Take Over`).
+- **Conversation Tree & Branching** — Supports in-place user message editing with resend, per-message branch version cycling (`‹ 2 / 3 ›`), one-click session forking, and a dedicated branch tree panel with search, branch naming, preview-before-switch, and optional model/thinking-level restoration.
+- **Workspace Integration** — Includes a floating project file tree (persisting open editor tabs per session), read-only Git status and side-by-side/unified diffs, directory ZIP downloads, and a persistent `node-pty` shell terminal.
+- **Rich Output & Media** — Streams Markdown with syntax highlighting, Temml math rendering, interactive Mermaid diagrams (`pele`), inline local image/audio/video playback, a session image lightbox, and on-demand blob offloading for large tool-result images.
+- **Customizable UI & Server-Synced State** — Ships with three built-in visual styles (`GitHub`, `素白`, and `pi`) with light/dark/system modes, independent font and size controls, and server-side persistence (`~/.seed-pi-web/`) for preferences, favorite directories, session stars/archives, and JSON backup import/export.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js** `>= 20`
+- **`pi`** available in `PATH` (or configured via `piBin` / `SEED_PI_WEB_PI_BIN`) with at least one model/provider configured
+
+### Global CLI
 
 ```bash
-npm i -g seed-pi-web      # 发布以后
-# 或者在项目目录里：npm install && npm run build && npm link
+npm i -g seed-pi-web
+# Or from a local clone:
+# npm install && npm run build && npm link
 
-seed-pi-web start         # 后台启动，打印访问地址
-seed-pi-web open          # 用浏览器打开（自动带 token）
-seed-pi-web stop          # 关闭
+seed-pi-web start         # Start daemon in background and print access URL
+seed-pi-web open          # Open browser with token attached
+seed-pi-web stop          # Stop daemon cleanly
 ```
 
-| 命令 | 说明 |
-|---|---|
-| `seed-pi-web start [-f] [-o] [-p 端口] [--host 地址] [--token xxx]` | 默认后台运行；`-f` 前台运行（Ctrl+C 退出）；`-o` 启动后打开浏览器；参数只管这一次，不写进配置 |
-| `seed-pi-web stop` / `restart` / `status` | 关闭 / 重启 / 看状态。关闭时让后端自己把 pi 进程和终端收拾干净，没反应才强杀整棵进程树 |
-| `seed-pi-web logs [-f] [-n 行数]` | 看后台日志，`-f` 持续跟踪 |
-| `seed-pi-web token` | 显示 token；`token set <值>` 设置、`token gen` 随机生成、`token clear` 清除配置（下次启动自动生成） |
-| `seed-pi-web config` | 看全部配置和来源；`config get/set/unset <键>`、`config path` |
+When started in the background, the working directory where `seed-pi-web start` is invoked becomes the default workspace directory in the web UI.
 
-配置存在 `~/.seed-pi-web/config.json`，同一个目录里还有后台日志 `server.log` 和运行状态 `server.json`。改完配置要 `restart` 才生效。读取顺序：命令行参数 > 环境变量 > 配置文件 > 默认值。`npm start` 也会读这个配置文件。启动时如果没有设置 token，会自动生成随机 token 并保存到配置文件，后续启动复用；手动指定的 token 不会被替换。
-
-后台启动时，pi 的工作目录（网页里默认打开的目录）就是你执行 `seed-pi-web start` 时所在的目录。
-
-### 在项目里直接跑
+### From Source
 
 ```bash
 npm install
-npm run build     # 构建前端
-npm start         # 使用启动日志里带 token 的地址访问
+npm run build             # Build frontend assets into dist/
+npm start                 # Start server in foreground; open the printed URL with token
 ```
 
-开发模式：`npm run dev`，然后打开 `http://localhost:5173/?token=启动日志里的token`（前端会热更新，后端改了自动重启）。
-
-前提：命令行里能直接运行 `pi`，而且已经登录好或配好模型。
-
-## 能做什么
-
-| 功能 | 怎么用 |
-|---|---|
-| 对话 | 回复是流式显示的；思考和工具支持展开／折叠（默认折叠），思考生成中收起时显示末尾六行预览并自动跟随最新内容（长段落折行后也跟到底部），完成后恢复单行摘要；展开后的长内容可在块内滚动，不会被强制拉到底部；edit 会画 diff，点路径能打开文件 |
-| 界面样式 | 整体样式支持现代、GitHub、素白、pi；素白沿用 GitHub 的布局和控件，改用几乎纯白的微暖底色、青绿强调色与柔和边框，保留清新的绿色按钮、蓝色链接和各类状态色，界面和聊天默认使用苹方（本机未安装时使用后备字体），代码字体不变，并提供暖灰深色配色；pi 默认使用 Pi Export 的浅／深配色、12px 等宽字体和 18px 行高，侧栏、输入框、面板与弹窗统一匹配，布局不变。全局圆角在各主题中统一用于按钮、输入框、菜单、弹窗、通知和气泡，不再按控件大小或主题倍增；设为 0 即直角，加载圈和状态点仍保留圆形。界面、聊天、代码／终端字体可分别设置；界面、用户消息、助手回复和代码／终端字号独立调整，用户消息字号也用于输入框和消息编辑框，用户与助手在各样式中默认字号一致；工具调用和思考各有独立字号滑块（10–24px，含标题、折叠预览和展开内容，pi 样式也生效），设置面板提供实时预览；除素白默认明确使用苹方外，聊天字体默认跟随界面，消息正文、输入框和图表共用聊天字体。用户气泡统一黑字，背景自动将主题色与白色混合（浅色模式主题色占 14%，深色模式占 22%），自定义主题色及 pi 样式也适用。字体使用浏览器本机安装的版本，明确字体在前、中文缺字兜底其次、系统通用字体最后。Markdown 可独立选经典、GitHub、pi；pi Markdown 也遵循聊天／代码字体设置，保留代码复制、公式、图表与图片预览 |
-| 修改与分支 | 悬停用户气泡下方点「修改」，原地编辑正文、保留/增删附件，点「修改并重发」在当前会话内创建新路径，旧对话保留；取消不会移动位置。气泡下 `‹ 2 / 3 ›` 切换此处的提问版本及其整段后续，记住每条路上次停留的位置。运行、压缩或其他窗口持有操作权时不可修改/切换 |
-| Fork | 用户气泡下「Fork」从这条问题之前创建独立会话，并把该问题、附件和内嵌图片放回输入框，修改后发送；不再需要去右上角菜单选择分叉点。`/fork` 命令仍保留 |
-| 对话树 | 顶栏分支按钮或 `/tree` 打开可固定的分支面板：只列用户问题，长直线段可折叠，支持搜索、命名、定位当前、返回上一条路径；点击先预览，再明确切换。查看未启动会话的树不起 pi。切换不生成摘要、不调用模型，也**不回滚文件修改**。模型和思考强度默认保留当前选择，可在面板里主动恢复此分支此前的设置 |
-| 运行中插话 | Enter = steer（当前这一步做完就插进去），Alt+Enter = follow-up（全部做完再发），Esc = 停止 |
-| `/` 命令 | 输入 `/` 弹出菜单。内置命令由网页翻译成 RPC 调用；扩展命令、prompt 模板、skill 从 pi 动态获取 |
-| `!命令` | 直接跑 shell，输出进上下文；`!!命令` 输出不进上下文 |
-| 会话和进程 | 每个会话（jsonl 文件）有自己的 pi 进程，**按需启动**：点开会话只读会话文件显示历史，不起进程；模型目录和各模型的思考档位直接复用已安装 pi 的模块读取，不另起查询进程、不联网刷新、不缓存查询结果；默认设置合并全局及项目配置。打字、加附件、选择模型和思考档位都不起进程，选择暂存在当前页面，首次发送（或执行其他需要 pi 的操作）时再起 pi 并应用。修改配置后刷新页面即可重新读取。同一个目录里的几个会话可以同时跑；开新会话、切到别的会话，原来的在后台接着跑。「新会话」一键沿用当前目录；侧栏「选目录」直接打开目录浏览窗口，收藏和最近路径前带文件夹图标，路径栏右侧依次是「创建」「新标签」；顶栏目录按钮保留快捷目录菜单。输入前换目录保留未发送的文字和附件，已有对话换目录则另开新会话。侧栏会话前面有状态图标：转圈 = 正在回复，实心点 = 有新回复没看，黄点 = 在等你操作，空心圈 = 别的窗口在用 |
-| 多个窗口 | 同一个会话可以在好几个标签页/浏览器里打开，内容和吐字实时同步，中途打开的也能接上。第一个打开的窗口是操作者，其他窗口只能看，点「接管」可以把操作权拿过来；操作者关掉或离开 10 秒后自动放开 |
-| 切换目录 | 点输入框下面的目录按钮，或者 `/cd`。会回到这个目录上次用的会话；顶栏的「进程」按钮可以看所有进程 |
-| 历史 | 左侧栏就是会话列表；`/resume` 或 Ctrl+P 打开会话选择器。悬停会话时可归档 / 取消归档（在删除按钮左边），右键菜单也能操作；归档不删除文件、不停止任务、不关闭当前聊天，提示里可以撤销。搜索栏的「显示」下拉可筛选未归档 / 已归档 / 全部，默认仅未归档，并可设置消息条数、更新时间以及平铺列表中路径的显隐；「全部 / 当前目录 / 收藏」各自记住排序和显示设置，「全部 / 收藏」还可选择平铺 / 按目录折叠、文件夹名称 / 完整路径。归档状态保存在服务端 `~/.seed-pi-web/session-archive.json`（随 `SEED_PI_WEB_HOME` 改变），多窗口同步；显示偏好保存在浏览器本地 |
-| 文件 | 顶栏「文件」按钮（Ctrl+E）打开右侧浮动的文件树；更改列表和文件树之间可上下拖动分隔条，自动记住比例，双击恢复默认。点开的文件在顶部标签页里，带语法高亮，Markdown 可以预览；AI 改了文件会自动刷新；点 `@` 可以把文件路径引用到输入框 |
-| Git | 文件侧栏显示所属仓库的分支和变更；按「合并更改 / 暂存的更改 / 更改」分组，支持列表 / 树形切换，文件树显示状态、目录汇总圆点和忽略状态。点击变更打开只读对比，可切换并排 / 合并显示，窄屏自动合并；已暂存、未暂存、全部变更各自使用独立标签。后端调用本机 Git CLI，不执行提交、暂存或回滚 |
-| 下载 | 文件树右键下载文件或目录，顶部工作目录右键可下载整个目录。目录生成 ZIP，包含当前磁盘内容（含未提交 / 被忽略文件），始终排除 `.git`、跳过符号链接；可选择排除依赖目录。单次最多 1GB / 20000 条目，打包超时 2 分钟，临时 ZIP 下载后清理，未下载的 10 分钟过期 |
-| 终端 | Ctrl+\` 或顶栏按钮打开，和文件一样是顶部的标签页；是真正的 shell（node-pty），刷新页面以后终端还在。标签栏右边有「关闭全部」，标签上右键可以关闭其他 |
-| 状态信息 | 花费、缓存命中、tokens、上下文默认收起，可从右键菜单展开。累计消耗包含所有分支，每条实际记录只算一次；底栏仅显示上下文小圆环、不带数字，悬停可查看百分比及详情，移开后 40ms 收起（点击固定时除外）：历史会话不启动 pi，也能从 JSONL 的当前分支、压缩后保留内容和最近有效 usage 估算占用，估算说明放在悬停浮层中；有有效运行时数据后优先使用运行时数据。换模型会退回内容粗估，不沿用旧模型的请求 token 数；缺少模型窗口等必要信息时，底栏显示空圆环，原因可在悬停浮层查看。点击详情可以同时查看整个会话和当前路径的用量/费用，压缩前的实际费用也保留 |
-| 新会话欢迎页 | 使用侧栏顶部同款 pi 图标，欢迎内容上下居中；快捷键默认隐藏，点击欢迎语上方的 pi 图标展开或收起，按场景分组，说明在前、按键在后对齐，发送 / 换行提示随设置变化 |
-| 输入框 | 默认随内容长高；拖动顶边可手动调高或调矮，高度不持久保存，刷新后恢复自动；双击顶边也可恢复自动。支持方向键调整高度 |
-| 图片 | 在输入框里粘贴或拖进来 |
-| Markdown | 表格、任务列表、代码高亮（带复制按钮）；公式 `$…$` / `$$…$$` 用 Temml 转成 MathML 交给浏览器排（不下载字体）；` ```mermaid ` 代码块画成图（pele，按图类型按需加载，配色跟界面主题走；图比窗口宽时右下角有放大/缩小/还原，Ctrl+滚轮和双击也能缩放，放大后可以拖；右下角「源码/图示」切到源码，复制按钮跟普通代码块一样在右上角；图里的标签少写了引号会先自动补上再画，实在画不出来就把原因和源码摆出来）；图片写本地路径也能显示（相对当前目录的，或者 `C:/Users/…` 这种绝对路径，都走后端读文件；文件预览里的相对图片按文件所在目录找），高度有上限、按原比例缩，点一下全屏看大图，左右按钮（或方向键）翻这个会话里的其它图片 |
-| 扩展 UI | select/confirm/input/editor 弹窗，以及 notify、状态栏、widget、标题都支持 |
-
-### 斜杠命令是怎么对应的
-
-- 下面这些在网页里直接能用（翻译成对应的 RPC 命令）：`/new` `/resume` `/model` `/thinking` `/name` `/compact` `/fork` `/clone` `/session` `/copy` `/export` `/reload`（重启 pi 进程，会话保留）`/quit`。还有网页自己加的 `/cd` `/terminal` `/hotkeys` `/prompt`（模板选择与变量帮助）
-- `/export [路径]` 导出 HTML 后在新标签页打开；导出路径相对于当前会话的工作目录。成功通知也有「打开 HTML」链接，自动跳转被浏览器拦截或关闭标签页时可再点开
-- `get_commands` 返回的命令（扩展、模板、skill）原样发给 pi
-- `/settings` `/login` `/logout` `/scoped-models` 等只有终端界面才有，网页会在下方终端里打开一个真正的 `pi` 让你操作。改完回到网页输入 `/reload` 就生效
-- 不认识的 `/xxx` 和终端版一样，当普通文字发出去
-
-### `/prompt` 和模板变量
-
-- `/prompt`：从 pi 当前已加载的模板中选择，选中后只填入输入框，补参数再发送。首次使用会按需启动 pi，但选择模板不会调用模型。
-- `/prompt review "API 兼容"`：把 `/review "API 兼容"` 填入输入框，不会立即发送。也可以直接输入 `/review "API 兼容"` 发送。
-- `/prompt --help`：查看变量说明，不启动 pi。
-- 模板、扩展同名时，扩展优先；如果已加载的命令本身叫 `/prompt`，仍交给 pi 处理，不覆盖它。
-
-例如保存到 `~/.pi/agent/prompts/review.md`（个人模板），或项目的 `.pi/prompts/review.md`：
-
-```markdown
----
-description: 检查代码
-argument-hint: "<文件> [重点]"
----
-请检查 $1，重点关注 ${2:-正确性和安全性}。
-```
-
-输入 `/reload` 后，发送 `/review "src/my api.js" 性能`，pi 会把正文展开成：
-
-```text
-请检查 src/my api.js，重点关注 性能。
-```
-
-只传文件时，重点使用默认值。变量写在模板**正文**里，不是输入框里临时定义的环境变量，也不会执行 shell：
-
-| 写法 | 含义 |
-|---|---|
-| `$1`、`$2`、… | 第几个参数；未提供时为空字符串 |
-| `$@` / `$ARGUMENTS` | 全部参数，用空格连接 |
-| `${1:-默认值}` | 第 1 个参数未提供或为空时使用默认值 |
-| `${@:-默认值}` | 全部参数为空时使用默认值 |
-| `${@:2}` | 从第 2 个参数到最后 |
-| `${@:2:3}` | 从第 2 个参数开始取 3 个 |
-
-例如传入 `A B C D`，`${@:2}` 是 `B C D`，`${@:2:2}` 是 `B C`。带空格的参数用单/双引号包起来；引号用于分组，不会带进替换后的内容。替换由 pi 完成，网页不自行实现另一套规则。`argument-hint` 只是参数提示，不会强制校验必填项；当前 pi RPC 不返回这个字段时，网页只能显示模板名和描述。
-
-常规模板目录只加载直接放在目录下的 `.md` 文件；新增或修改后要 `/reload`。项目模板还需要先在 pi 中授予项目信任，不会绕过信任加载。
-
-## 结构
-
-```
-浏览器 (Vue)  ──WebSocket──  server/index.js  ──stdin/stdout JSONL──  pi --mode rpc（每个会话一个）
-                │                 │
-                └──HTTP──  文件 / 历史会话接口      node-pty ── 终端
-```
-
-- `server/context-usage.js`：离线上下文估算；最近有效 usage 加后续内容，而非累加历次请求；按活动分支处理压缩、内容修改、工具结果和图片粗估
-- `server/conversation.js`：会话树、稳定消息 ID、提问版本分组、上次停留位置和分支/全会话统计的纯函数；`server/extensions/conversation.js` 用公开扩展接口补齐树导航、分支命名及历史模型设置恢复。导航位置以不进入模型上下文的 custom entry 追加保存，支持进程重启恢复
-- `server/pi-agent.js`：管一个 pi 子进程。按 LF 切分 JSONL，把请求和回复按 id 对上；还会缓存没回复的扩展弹窗、扩展状态，以及“进行中”的事件（正在吐的字、正在跑的工具），刷新页面、中途打开的窗口都能接上
-- `server/index.js`：HTTP 和 WebSocket。按会话文件管理 pi 进程和操作权。RPC 命令**原样转发**，所以 pi 以后加了新命令，后端不用改。新会话先不起进程，第一次要用时再起；fork/clone 以后进程跟着去新文件，只是在看旧会话的窗口退回只看旧文件
-- `server/git.js`：只读 Git CLI 查询、porcelain v2 状态解析、提交 / 暂存区 / 工作区文本对比；不运行外部 diff 或 textconv。变更列表覆盖当前目录所属的整个仓库，文件树仍从当前目录展开；文本对比上限 2MB，二进制和子模块内部变化只给提示，冲突比较 ours 与工作区，不是三方合并编辑器
-- `server/downloads.js`：目录 ZIP 生成、临时文件过期清理和一次性流式下载
-- `web/src/git.js`：共用 Git 状态与文件树装饰索引；打开侧栏、工具改文件、切目录、页面重新获得焦点时刷新，可见且使用文件功能时每 5 秒检查状态
-- `server/sessions.js`：读 `~/.pi/agent/sessions/**/*.jsonl` 生成历史列表（只读 header、名称和第一条消息）
-- `web/src/store.js`：前端的全部状态和逻辑，包括事件处理、斜杠命令映射、扩展 UI
-- `web/src/components/*`：只管显示
-
-### 为什么 pi 升级基本不用改
-
-1. 只用文档里公开的东西：RPC 命令和事件、会话文件格式、CLI 参数
-2. 扩展、模板、skill 命令用 `get_commands` 动态获取，不写死
-3. 认不出的事件直接忽略；认不出的消息类型折叠起来显示原始 JSON；认不出的工具用通用卡片显示
-4. 每次都通过 `pi` 命令启动，跟着你装的版本走
-
-唯一要手动维护的是 `store.js` 里的 `BUILTINS` / `TUI_ONLY` 两张表，也就是 pi 内置终端命令的对应关系。这部分很少变。
-
-## 配置
-
-可以用 `seed-pi-web config set <键> <值>` 写进配置文件，也可以用环境变量（环境变量优先）。
-
-| 配置键 | 环境变量 | 默认值 | 说明 |
-|---|---|---|---|
-| `port` | `PORT` | 8787 | 端口 |
-| `host` | `HOST` | 127.0.0.1 | 监听地址 |
-| `token` | `SEED_PI_WEB_TOKEN` | 启动时自动生成并保存 | 访问要带 `?token=xxx`（只用第一次，之后存在浏览器里）；也可手动设置 |
-| `piBin` | `SEED_PI_WEB_PI_BIN` | `pi` | pi 可执行文件 |
-| `piArgs` | `SEED_PI_WEB_PI_ARGS` | 空 | 额外传给 pi 的参数，比如 `--provider anthropic`，也可以写 JSON 数组 |
-| `shell` | `SEED_PI_WEB_SHELL` | pwsh / $SHELL | 终端用的 shell |
-| `idleMinutes` | `SEED_PI_WEB_IDLE_MINUTES` | 30 | 空闲的 pi 进程过多久自动关掉（开着页面看也算空闲，关掉后页面退回只看，再打字会重新起；一句话没说的新会话 2 分钟就关） |
-
-另外 `SEED_PI_WEB_HOME` 可以换掉 `~/.seed-pi-web` 这个目录。
-
-### 局域网访问（手机、别的电脑打开）
-
-默认只监听 `127.0.0.1`，本机以外连不进来。要让局域网里别的设备用，改成监听所有网卡即可；没有设置 token 时启动会自动生成，也可手动设置。
+For local development with frontend hot reload and backend auto-restart:
 
 ```bash
-# 写进配置，以后每次启动都生效
-seed-pi-web config set host 0.0.0.0
-seed-pi-web restart       # 没设置 token 时自动生成；也可用 token gen 主动换一个
+npm run dev
 ```
 
-只想临时开一次，也可以用环境变量：
+Then open `http://localhost:5173/?token=<token-from-startup-log>`.
+
+---
+
+## CLI Reference
+
+| Command | Description |
+|---|---|
+| `seed-pi-web start [-f] [-o] [-p port] [--host addr] [--token val]` | Start the server in the background (`-f` foreground, `-o` open browser). CLI flags apply to the current run only. |
+| `seed-pi-web stop` | Gracefully shut down the server and its managed `pi`/terminal processes; kills the process tree if unresponsive. |
+| `seed-pi-web restart [start flags]` | Stop the running server and start it again. |
+| `seed-pi-web status` | Print running status, PID, URL, start time, and log file path. |
+| `seed-pi-web open` | Open the active server URL with token in the default browser. |
+| `seed-pi-web logs [-f] [-n lines]` | Print daemon logs (`-f` follow, `-n` line count). |
+| `seed-pi-web token [set <val> \| gen \| clear]` | Show, set, randomly generate, or clear the configured access token. |
+| `seed-pi-web config [get <key> \| set <key> <val> \| unset <key> \| path]` | Inspect or update configuration keys stored in `~/.seed-pi-web/config.json`. |
+
+---
+
+## Workspace & Interaction
+
+### Sessions, Directories & Sidebar
+
+- **Session Modes**: Filter history by **Current** directory, **All** directories, or **Favorites**, each remembering its own layout (flat vs. grouped by directory), sorting, archive/star filters, and custom folder order.
+- **Session Creation**: Top sidebar actions provide **Current** (`Alt+N`), **Other** (`Alt+Shift+N`), and **Temp** (`Alt+T`) sessions. Temporary sessions create isolated directories under a configurable root template and automatically prune stale empty directories that have no associated sessions or active processes.
+- **Status Indicators**: Session items display live state indicators for active generation, unread completions, pending extension UI prompts, and sessions currently owned by another window.
+- **Top Status Bar**: Displays cumulative session tokens (`↑`/`↓`/`R`/`W`), latest cache hit rate (`CH`), total cost, and active-path context usage (`%/window`), collapsing lower-priority items on narrow viewports. Clicking opens session statistics or triggers compaction.
+
+### Slash Commands, Shell & Shortcuts
+
+- **Web-Mapped Builtins**: `/new`, `/resume`, `/model`, `/thinking`, `/prompt`, `/name`, `/compact`, `/fork`, `/tree`, `/clone`, `/session`, `/copy`, `/export`, `/reload`, `/cd`, `/terminal`, `/hotkeys`, `/ui`, `/quit`.
+- **Dynamic `pi` Commands**: Extension commands, prompt templates, and skills are fetched dynamically via `get_commands` and forwarded to `pi`.
+- **TUI-Only Fallbacks**: `/settings`, `/login`, `/logout`, `/scoped-models`, `/trust`, `/share`, `/bug`, `/import`, and `/changelog` open a real `pi` TUI inside the integrated web terminal; `/reload` applies changes back in the web session.
+- **Inline Shell**: `!command` runs a shell command and appends output to the conversation context; `!!command` runs without entering context.
+- **Steer & Queue**: While a turn is running, `Enter` (or `Ctrl+Enter` depending on send-key setting) queues a `steer` interruption after the current tool/step, `Alt+Enter` queues a `follow-up` after completion, and `Esc` aborts.
+
+<details>
+<summary>Prompt Templates (`/prompt`) & Keyboard Shortcuts</summary>
+
+#### `/prompt` Template Picker
+
+- `/prompt` lists loaded prompt templates from `pi` and inserts the selected template into the composer without sending or invoking the model.
+- `/prompt <name> [args...]` populates `/<name> [args...]` in the composer for further editing.
+- `/prompt --help` displays positional variable syntax (`$1`, `$@` / `$ARGUMENTS`, `${1:-default}`, `${@:-default}`, `${@:offset}`, `${@:offset:length}`) without starting a `pi` process. Argument expansion is performed natively by `pi`.
+
+#### Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+B` | Toggle session sidebar |
+| `Ctrl+E` | Toggle right file / Git panel |
+| `Ctrl+\`` | Toggle terminal tab / return to chat |
+| `Ctrl+P` | Open session switcher |
+| `Ctrl+L` | Switch model |
+| `Ctrl+,` | Open appearance settings |
+| `Alt+N` | New session in current directory |
+| `Alt+Shift+N` | Choose directory and start new session |
+| `Alt+T` | Start temporary session |
+| `Ctrl+V` | Paste images or files (reads local OS clipboard file paths when accessed locally) |
+| `Esc` | Stop active generation |
+
+</details>
+
+---
+
+## Configuration
+
+Configuration values are resolved in the following order of precedence:
+
+**CLI flags > Environment variables > `~/.seed-pi-web/config.json` > Defaults**
+
+| Key | Env Variable | Default | Description |
+|---|---|---|---|
+| `host` | `HOST` | `127.0.0.1` | Bind address |
+| `port` | `PORT` | `8787` | HTTP / WebSocket listen port |
+| `token` | `SEED_PI_WEB_TOKEN` | Auto-generated | Shared access token (auto-generated and saved on first startup if unset) |
+| `piBin` | `SEED_PI_WEB_PI_BIN` | `pi` | Path or executable name for `pi` |
+| `piArgs` | `SEED_PI_WEB_PI_ARGS` | `""` | Extra arguments passed to `pi` (string or JSON array) |
+| `shell` | `SEED_PI_WEB_SHELL` | System shell | Shell executable used by `node-pty` terminals |
+| `idleMinutes` | `SEED_PI_WEB_IDLE_MINUTES` | `30` | Idle timeout in minutes before stopping inactive `pi` processes (unsaved sessions time out in 2 minutes) |
+
+`SEED_PI_WEB_HOME` overrides the data directory (`~/.seed-pi-web` by default), which stores `config.json`, `server.json`, `server.log`, `prefs.json`, `favorites.json`, `session-archive.json`, `session-stars.json`, `recent-dirs.json`, and `temp-dirs.json`.
+
+### LAN Access & Security Model
+
+By default, `seed-pi-web` listens only on `127.0.0.1`. To expose it on a local network:
+
+```bash
+seed-pi-web config set host 0.0.0.0
+seed-pi-web restart
+```
+
+Or launch transiently with environment variables:
+
+```bash
+HOST=0.0.0.0 SEED_PI_WEB_TOKEN='strong-random-token' npm start
+```
+
+Security properties to account for before exposing the service beyond localhost:
+
+- **Single Shared Token**: Authentication uses one shared token without multi-user accounts, role separation, or automatic expiration. On first visit, `?token=...` is persisted to browser `localStorage` and stripped from the URL; programmatic callers can pass `X-Seed-Pi-Web-Token`.
+- **Always-On Auth**: Clearing the configured token causes the next startup to generate a new random token rather than disabling authentication.
+- **Full Host Shell Access**: Anyone holding the token can invoke the coding agent and open interactive terminals on the host machine.
+- **Plaintext HTTP Transport**: Static frontend assets do not require auth, while `/api/*` and `/ws` enforce token and same-origin checks (clipboard and shutdown endpoints additionally require a loopback client address). When accessing over a non-local network, wrap `seed-pi-web` behind an HTTPS reverse proxy, SSH tunnel, or Tailscale.
+
+---
+
+## Architecture
+
+```
+Browser (Vue 3) ──WebSocket──▶ server/index.js ──stdin/stdout JSONL──▶ pi --mode rpc (1 per session)
+                     │                │
+                     └──HTTP──────────┴──▶ Files / Git / ZIP / Blobs / Prefs / node-pty Terminal
+```
+
+### Server Modules (`server/`)
+
+| Module | Responsibility |
+|---|---|
+| `index.js` | Express HTTP endpoints, WebSocket multiplexing, per-session process lifecycle, single-owner locking, and RPC forwarding |
+| `pi-agent.js` | Manages a single `pi --mode rpc` subprocess, LF-delimited JSONL framing, request/response correlation, and live event/UI state caching for mid-stream tab attachment |
+| `conversation.js` | Pure functions for session tree parsing, stable entry IDs, prompt version grouping, branch cursors, and path/session statistics |
+| `extensions/conversation.js` | Loaded via `pi` CLI flags to expose `ctx.navigateTree()`, branch labeling, and model/thinking restoration over RPC |
+| `context-usage.js` | Offline context window estimation from JSONL branches, compaction summaries, and latest valid usage records |
+| `models.js` | Reads `pi`'s local model catalog and thinking levels directly without spawning extra subprocesses or network requests |
+| `sessions.js` | Scans `~/.pi/agent/sessions/**/*.jsonl` for metadata and builds lazy session snapshots |
+| `git.js` | Read-only Git CLI wrapper (`porcelain=v2 -z`), repository status caching, and staged/unstaged/HEAD text diffs (up to 2 MB; no external diff/textconv execution) |
+| `downloads.js` | Streams temporary directory ZIP archives (`yazl`) excluding `.git` and symlinks, with optional dependency exclusion and 1 GB / 20,000-entry limits |
+| `attachments.js` & `blobs.js` | Streaming multipart-free file uploads, local OS clipboard file reading, `@` file indexing, and SHA-1 in-memory LRU caching for large tool-result images |
+| `terminal.js` | Persistent `node-pty` terminal sessions surviving browser refreshes |
+| `prefs.js`, `favorites.js`, `session-archive.js`, `temp-dirs.js`, `config.js` | Atomic JSON persistence in `SEED_PI_WEB_HOME` |
+
+### Why `pi` Upgrades Require Minimal Changes
+
+1. Relies exclusively on documented `pi` RPC messages, session JSONL formats, and CLI flags.
+2. Dynamically queries extensions, prompt templates, and skills via `get_commands` and forwards unknown RPC commands transparently.
+3. Ignores unrecognized events, renders unknown message entries as collapsible raw JSON, and falls back to generic cards for unknown tools.
+
+---
+
+## Testing & Notes
+
+```bash
+npm test          # Run unit tests (Git parsing/diffs, conversation trees, context usage, markdown/diagrams, downloads, prefs, UI logic)
+npm run build     # Build production frontend bundle
+```
+
+Optional integration tests against a locally installed `pi` binary (using a local mock LLM endpoint, incurring no external API cost):
 
 ```bash
 # bash / zsh
-HOST=0.0.0.0 SEED_PI_WEB_TOKEN='自己编一串够长的' npm start
-```
+SEED_PI_WEB_TEST_PI=1 npm test
 
-```powershell
-# PowerShell：先设环境变量再启动
-$env:HOST='0.0.0.0'; $env:SEED_PI_WEB_TOKEN='自己编一串够长的'; npm start
-```
-
-启动日志会打印带 token 的地址（`http://localhost:8787/?token=...`），把它换成这台机器的局域网 IP，就能在手机或别的电脑上打开。token 只在地址栏用一次，前端会存进 localStorage 并把参数从地址栏抹掉，之后 `/api` 请求和 WebSocket 连接自动带上；脚本调用也可以直接用 `X-Seed-Pi-Web-Token` 头传。
-
-关于这道锁，几件事得说清楚：
-
-- **token 是唯一的一道锁**：一个大家共用的明文串，没有账号、没有权限分级、没有过期时间。要换就 `seed-pi-web token gen` 再 `restart`。
-- **默认启用 token 认证**：未设置或清除 token 后，下次启动会自动生成并保存，不会退回无认证模式；本机访问也需要 token。配置文件和启动日志包含 token，不要分享给别人。
-- **HTTP 是明文的**：`?token=` 可能留在浏览器历史和中间设备的日志里，同一个 Wi-Fi 上抓包也能看到。长期用就套一层 HTTPS 反向代理，或者干脆用 Tailscale / SSH 端口转发，别把它直接暴露到局域网。
-- **拿到 token 就等于拿到这台机器的 shell**：agent 能执行任意命令，网页里还有真终端，按 root 的权限对待。
-- 校验范围：`/api/*` 和 `/ws` 才走 token；页面本身的静态文件不校验（所以不带 token 也能看到界面，但连不上后端）；剪贴板相关接口另外要求请求来自本机（loopback）。
-
-## 测试
-
-```bash
-npm test          # 状态解析、暂存/未暂存对比、冲突、worktree、标签页、目录 ZIP 与下载接口
-npm run build
-
-# 可选：使用本机真实 pi 做分支导航及完整 RPC 联调（模型是本地模拟服务，不会产生外部调用费用）
-# PowerShell：
+# PowerShell
 $env:SEED_PI_WEB_TEST_PI='1'; npm test; Remove-Item Env:SEED_PI_WEB_TEST_PI
-# bash：SEED_PI_WEB_TEST_PI=1 npm test
 ```
 
-Git 测试会在系统临时目录里创建独立仓库，不会暂存或提交当前项目。
+### Operational Notes
 
-## 注意
-
-- 这是一个能执行任意命令的网页，默认只监听本机。要远程用，见上面的「局域网访问」：使用启动时生成或手动设置的 token，再套 HTTPS 或 Tailscale
-- 同一个会话不要同时在终端版 pi 和网页里打开，两个进程一起写同一个会话文件会冲突
-- Linux 上 node-pty 需要编译：先装好 `build-essential` 和 `python3`，然后运行 `npm approve-scripts node-pty && npm rebuild node-pty`。装不上也没关系，只是终端功能不能用
+- **Avoid concurrent TUI + Web edits on the same session file**: Opening the identical `.jsonl` session simultaneously in terminal `pi` and `seed-pi-web` will cause competing writes.
+- **Linux `node-pty` builds**: Native terminal support requires `build-essential` and `python3` (`npm approve-scripts node-pty && npm rebuild node-pty`). If `node-pty` is unavailable, all non-terminal features continue working normally.
