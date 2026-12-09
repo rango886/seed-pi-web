@@ -141,7 +141,7 @@ function dirMenu(e, path) {
     group && { label: '只显示文件夹名称', check: cur.value.dirLabel === 'name', run: () => setDirLabel('name') },
   ].filter(Boolean));
 }
-// 列表空白处的右键：全部 / 收藏时接管（切换平铺和折叠），只看当前目录时交回页面自己的菜单
+// 列表空白处的右键：全部 / 收藏时接管（切换平铺和折叠），只看当前目录时保留浏览器原生菜单
 function listMenu(e) {
   if (S.sessionMode === 'dir') return;
   e.preventDefault();

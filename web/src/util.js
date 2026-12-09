@@ -67,13 +67,6 @@ export function imageSrc(im) {
 }
 export const imagesOf = (content) => (Array.isArray(content) ? content.filter((c) => c.type === 'image') : []);
 
-/** 消息文本登记表：右键菜单统一在 App 层弹，靠 DOM 上的消息 key 回来取要复制的内容 */
-const msgTexts = new Map();
-export const setMsgText = (k, text) => k != null && msgTexts.set(String(k), text || '');
-export const getMsgText = (k) => msgTexts.get(String(k)) || '';
-/** 消息组件卸载时删掉，不然切会话切多了这张表只增不减 */
-export const delMsgText = (k) => msgTexts.delete(String(k));
-
 /** 工具卡片标题里显示的一行摘要：不认识的工具也能显示个大概 */
 const SUMMARY_KEYS = ['command', 'path', 'file_path', 'filePath', 'file', 'pattern', 'query', 'url', 'name', 'prompt'];
 export function toolSummary(args) {
@@ -305,7 +298,37 @@ renderer.image = ({ href, title, text }) => {
   const alt = escapeHtml(text || '');
   return `<img src="${src}" alt="${alt}"${title ? ` title="${escapeHtml(title)}"` : ''}>`;
 };
-marked.use({ renderer });
+// GFM 默认同时认单波浪 `~...~`（中文里 `10~20 和 30~40` 会误划掉），
+// 且对内侧紧挨标点/符号的 `~~` 要求外侧有空白或标点（中文无空格时 `中文~~（删除）~~中文`、`中文~~`code`~~中文` 会漏判）。
+// 这里只认成对的双波浪 `~~...~~`，不限外侧字符，仍保留内侧不能贴空白、不能是 3 个以上波浪号的约束。
+const DEL_OPEN = /^~~(?=[^\s~])/;
+const tokenizer = {
+  del(src, maskedSrc, prevChar = '') {
+    if (prevChar === '~' || !DEL_OPEN.test(src)) return undefined;
+    const tail = maskedSrc.slice(maskedSrc.length - src.length + 2);
+    const re = /~+/g;
+    let depth = 1;
+    let m;
+    while ((m = re.exec(tail)) !== null) {
+      if (m[0].length !== 2) continue;
+      const before = m.index > 0 ? tail[m.index - 1] : '';
+      const after = tail[m.index + 2] || '';
+      const canClose = !!before && !/\s/.test(before);
+      const canOpen = !!after && !/\s/.test(after);
+      if (canClose) {
+        if (--depth === 0) {
+          const raw = src.slice(0, 2 + m.index + 2);
+          const text = src.slice(2, 2 + m.index);
+          return { type: 'del', raw, text, tokens: this.lexer.inlineTokens(text) };
+        }
+      } else if (canOpen) {
+        depth++;
+      }
+    }
+    return undefined;
+  },
+};
+marked.use({ renderer, tokenizer });
 
 // ---------- 音频 / 视频 ----------
 // 模型想给用户看一段音频或视频时，常见三种写法：

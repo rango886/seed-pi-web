@@ -38,11 +38,12 @@ function run(it, i, event) {
   close();
   it.run?.(event);
 }
-const onDown = (e) => view.ctx && !e.target.closest('.ctxmenu') && close();
+const onDown = (e) => view.ctx && !e.target.closest?.('.ctxmenu') && close();
 const onKey = (e) => view.ctx && e.key === 'Escape' && (e.stopPropagation(), close());
 onMounted(() => {
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('touchstart', onDown, true);
+  window.addEventListener('contextmenu', onDown, true);
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('blur', close);
   window.addEventListener('resize', close);
@@ -50,6 +51,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('mousedown', onDown, true);
   window.removeEventListener('touchstart', onDown, true);
+  window.removeEventListener('contextmenu', onDown, true);
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('blur', close);
   window.removeEventListener('resize', close);

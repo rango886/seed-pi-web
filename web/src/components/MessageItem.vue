@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, watchEffect, onUnmounted } from 'vue';
+import { computed, ref } from 'vue';
 import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, branchDisabled } from '../store.js';
 import { UI } from '../settings.js';
 import { rawUrl } from '../api.js';
-import { renderMarkdown, textOf, imagesOf, imageSrc, stripAnsi, fmtTokens, setMsgText, delMsgText, splitAttachments } from '../util.js';
+import { renderMarkdown, textOf, imagesOf, imageSrc, stripAnsi, fmtTokens, splitAttachments } from '../util.js';
 import { vMarkdownHtml } from '../markdown-html.js';
 import ToolCard from './ToolCard.vue';
 import ThinkingBlock from './ThinkingBlock.vue';
@@ -59,17 +59,7 @@ const meta = computed(() => {
     .filter(Boolean)
     .join(' · ');
 });
-const aiText = computed(() =>
-  blocks.value
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text)
-    .join('\n\n'),
-);
 const customText = computed(() => (typeof props.m.content === 'string' ? props.m.content : textOf(props.m.content)));
-const copyText = computed(() => (role.value === 'user' ? userText.value : aiText.value));
-// 右键菜单统一在 App 层弹，所以只能把文本先存下来，菜单里按 DOM 上的 key 回来取
-watchEffect(() => setMsgText(props.m._k, copyText.value));
-onUnmounted(() => delMsgText(props.m._k));
 // 还在流式输出的最后一段字：渲染结果不进缓存（它每 50ms 就变一次）
 const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value && i === blocks.value.length - 1 });
 </script>
@@ -117,7 +107,7 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
           <button type="button" :disabled="branchDisabled || versionIndex >= node.versions.length - 1" aria-label="下一个提问版本" @click="switchVersion(m, 1)">›</button>
         </template>
       </div>
-      <!-- 消息底部的小字（模型/用量/时间）：默认不显示，右键菜单里手动打开才出现 -->
+      <!-- 消息底部的小字（模型/用量/时间）：默认不显示，在“⋯”菜单里手动打开才出现 -->
       <div v-if="UI.showMeta && time" class="meta">{{ time }}</div>
     </div>
   </div>
@@ -134,7 +124,7 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
       <div v-if="m.stopReason === 'error'" class="errbox">出错：{{ stripAnsi(m.errorMessage || '未知错误') }}</div>
       <div v-else-if="m.stopReason === 'aborted'" class="note-sm">已中断</div>
       <div v-else-if="m.stopReason === 'length'" class="note-sm warn">达到输出长度上限，回复被截断</div>
-      <!-- 模型/token/价格/时间：默认不显示，右键菜单里手动打开才出现 -->
+      <!-- 模型/token/价格/时间：默认不显示，在“⋯”菜单里手动打开才出现 -->
       <div v-if="UI.showMeta && meta" class="meta">{{ meta }}</div>
     </div>
   </div>

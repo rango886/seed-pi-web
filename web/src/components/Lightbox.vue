@@ -233,7 +233,6 @@ onUnmounted(() => (document.body.style.overflow = ''));
     @pointermove="onMove"
     @pointerup="onUp"
     @pointercancel="onUp"
-    @contextmenu.prevent.stop
   >
     <div class="lb-tools">
       <button class="lb-btn" title="缩小（-）" @click="zoomBy(1 / 1.5)"><Icon name="minus" :size="18" /></button>

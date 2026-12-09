@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { S, closeTab, closeAllTabs, pickSession, pickModel, stop, newSession, newTempSession, toggleTerminal, openTerminal, termTab, termIdOf, openBranches, openDirPicker, toast } from './store.js';
 import { view, toggleSide, openMenu, togglePanel, UI } from './settings.js';
-import { mainMenu, contextExtras, openModelMenu } from './menus.js';
+import { mainMenu, openModelMenu } from './menus.js';
 import SidePanel from './components/SidePanel.vue';
 import RightPanel from './components/RightPanel.vue';
 import ChatView from './components/ChatView.vue';
@@ -100,12 +100,6 @@ onMounted(() => {
 });
 onUnmounted(() => roTop?.disconnect());
 
-// 右键菜单：输入框、终端里保留浏览器自己的菜单（方便粘贴）；按住 Shift 也是原生菜单
-function onContext(e) {
-  if (e.shiftKey || e.target.closest('textarea, input, .xterm, .ctxmenu')) return;
-  e.preventDefault();
-  openMenu(e.clientX, e.clientY, mainMenu(contextExtras(e.target)));
-}
 function moreMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   // 菜单宽度随内容变，x 直接给按钮右边：ContextMenu 会拿实测宽度把它夹到窗口里，右边缘就和“⋯”对齐了
@@ -190,7 +184,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <div class="app" :class="{ mobile: view.mobile, dragging }" @contextmenu="onContext" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+  <div class="app" :class="{ mobile: view.mobile, dragging }" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
     <!-- 侧栏：宽屏是可收起的一栏，窄屏是从左边滑出来的抽屉 -->
     <div v-if="view.mobile" class="mask" :class="{ show: view.drawer }" @click="view.drawer = false" />
     <div class="side-wrap" :class="{ open: sideOpen }" :style="view.mobile ? null : { width: (view.side ? sideW : 0) + 'px' }">
@@ -214,7 +208,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
           <button v-if="S.info.terminal" class="ib" :class="{ on: inTerm }" title="终端 (Ctrl+`)" @click="toggleTerminal"><Icon name="terminal" /></button>
         </template>
         <button class="ib panel-btn" :class="{ on: S.branchesOpen }" title="对话分支 (/tree)" @click="S.branchesOpen ? S.branchesOpen = false : openBranches()"><Icon name="branching" :size="16" /></button>
-        <button class="ib" title="更多（也可以在页面上点右键）" @click.stop="moreMenu"><Icon name="more" /></button>
+        <button class="ib" title="更多" @click.stop="moreMenu"><Icon name="more" /></button>
       </header>
 
       <div v-if="hasTabs" class="tabbar">

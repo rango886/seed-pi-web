@@ -435,3 +435,30 @@ test('custom select aligns to trigger, focuses current choice, selects with keyb
   await vue.nextTick();
   assert.equal(s.opened.value, false, 'hide teleported menu when its tab is no longer active');
 });
+
+test('page content and lightbox use native context menus while special controls keep custom menus', async () => {
+  const read = path => fs.readFile(new URL('../web/src/' + path, import.meta.url), 'utf8');
+  const [app, lightbox, ctxMenu, menus, side, tree, git, dirPicker, dirNode, branches, model, composer] = await Promise.all([
+    read('App.vue'), read('components/Lightbox.vue'), read('components/ContextMenu.vue'), read('menus.js'),
+    read('components/SidePanel.vue'), read('components/TreeNode.vue'), read('components/GitChanges.vue'),
+    read('components/DirPicker.vue'), read('components/DirTreeNode.vue'), read('components/ConversationBranches.vue'),
+    read('components/ModelMenu.vue'), read('components/Composer.vue'),
+  ]);
+  const appTpl = parse(app).descriptor.template.content;
+  const appRoot = appTpl.match(/<div class="app"[^>]*>/)?.[0] || '';
+  assert.doesNotMatch(appRoot, /@contextmenu/, 'root .app must not intercept native context menus');
+  assert.match(appTpl, /@contextmenu\.prevent\.stop="cwdMenu"/);
+  assert.match(appTpl, /@contextmenu\.prevent\.stop="tabMenu\(/);
+  assert.doesNotMatch(appTpl, /也可以在页面上点右键/);
+  assert.doesNotMatch(menus, /contextExtras/);
+  assert.doesNotMatch(parse(lightbox).descriptor.template.content, /@contextmenu/, 'lightbox uses native context menu');
+  assert.match(ctxMenu, /window\.addEventListener\('contextmenu', onDown, true\)/, 'close open custom menu on outside contextmenu');
+  assert.match(ctxMenu, /window\.removeEventListener\('contextmenu', onDown, true\)/);
+  for (const [name, src] of [
+    ['SidePanel.vue', side], ['TreeNode.vue', tree], ['GitChanges.vue', git],
+    ['DirPicker.vue', dirPicker], ['DirTreeNode.vue', dirNode], ['ConversationBranches.vue', branches],
+    ['ModelMenu.vue', model], ['Composer.vue', composer],
+  ]) {
+    assert.match(parse(src).descriptor.template.content, /@contextmenu/, `${name} keeps custom context menu`);
+  }
+});

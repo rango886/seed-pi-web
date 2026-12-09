@@ -56,7 +56,7 @@ export const DEFAULTS = {
   sendKey: 'enter', // enter | ctrlEnter
   thinkingDisplay: 'collapsed', // collapsed | expanded
   toolsDisplay: 'collapsed',
-  showMeta: false, // 默认不显示每条消息的时间/模型/用量（右键消息或菜单里打开）
+  showMeta: false, // 默认不显示每条消息的时间/模型/用量（在“⋯”菜单里打开）
   topStatus: true, // 顶栏右侧显示 token / 缓存 / 花费 / 上下文
   // 附件
   uploadDir: '{tmp}/seed-pi-web/{session}', // 拖进来/粘贴的文件上传到哪：{tmp} {cwd} {session} {date} {home}，相对路径按 cwd 解析

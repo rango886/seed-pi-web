@@ -1,4 +1,4 @@
-// 右键菜单 / “⋯”菜单的内容。原来顶部菜单栏的功能都在这里。
+// “⋯”菜单的内容。原来顶部菜单栏的功能都在这里。
 import {
   S,
   newSession,
@@ -18,13 +18,11 @@ import {
   termIdOf,
   closeAllTabs,
   quitAgent,
-  attachFromTree,
   toast,
   BUILTINS,
 } from './store.js';
 import { view, toggleSide, togglePanel, UI } from './settings.js';
-import { levelName, getMsgText } from './util.js';
-import { saveLink, saveLocalFile } from './download.js';
+import { levelName } from './util.js';
 
 const hotkeys = () => BUILTINS.find((b) => b.name === 'hotkeys').run();
 
@@ -33,13 +31,11 @@ export function openModelMenu() {
   view.menu = 'model';
 }
 
-/** 主菜单。extra 放在最前面（比如“复制选中文字”） */
-export function mainMenu(extra = []) {
+/** 主菜单 */
+export function mainMenu() {
   const cur = S.state?.thinkingLevel;
   const idle = !S.running;
   return [
-    ...extra,
-    ...(extra.length ? ['-'] : []),
     { label: '新会话', run: newSession },
     { label: '切换会话', key: 'Ctrl+P', run: pickSession },
     { label: '切换模型', key: 'Ctrl+L', run: openModelMenu },
@@ -90,49 +86,4 @@ export function mainMenu(extra = []) {
     { label: '界面设置', key: 'Ctrl+,', run: () => (view.settingsOpen = true) },
     { label: '快捷键', run: hotkeys },
   ].filter(Boolean);
-}
-
-/** 根据右键点到的位置，给出额外的上下文菜单项 */
-export function contextExtras(target) {
-  const out = [];
-  const sel = String(window.getSelection?.() || '').trim();
-  if (sel) out.push({ label: '复制选中文字', key: 'Ctrl+C', run: () => navigator.clipboard.writeText(sel) });
-  // 点在某条消息上：原来悬停出来的“⋯”里的东西，都收进右键菜单
-  const msgEl = target.closest?.('[data-msg]');
-  if (msgEl) {
-    const text = getMsgText(msgEl.dataset.msg);
-    if (text) {
-      out.push({
-        label: '复制这条消息',
-        run: () => {
-          navigator.clipboard.writeText(text);
-          toast('已复制');
-        },
-      });
-    }
-    if (msgEl.dataset.role === 'assistant' || msgEl.dataset.role === 'user') {
-      out.push({
-        label: UI.showMeta ? '隐藏时间、模型与用量' : '显示时间、模型与用量',
-        check: UI.showMeta,
-        run: () => (UI.showMeta = !UI.showMeta),
-      });
-    }
-  }
-  const a = target.closest?.('a[href]');
-  const fileA = target.closest?.('a[data-file]');
-  if (fileA) {
-    const p = fileA.dataset.file;
-    out.push({ label: '在标签页中打开', run: () => fileA.click() });
-    out.push({ label: '复制文件路径', run: () => navigator.clipboard.writeText(p) });
-    out.push({ label: '加到附件（@ 引用）', run: () => attachFromTree(p) });
-    out.push({ label: '下载文件', run: () => saveLocalFile(p) });
-  }
-  if (a && /^https?:/.test(a.href)) {
-    out.push({ label: '在新标签页打开链接', run: () => window.open(a.href, '_blank', 'noopener') });
-    out.push({ label: '复制链接地址', run: () => navigator.clipboard.writeText(a.href) });
-    if (!fileA) out.push({ label: '下载链接', run: () => saveLink(a.href) });
-  }
-  const code = target.closest?.('pre')?.querySelector('code');
-  if (code && !sel) out.push({ label: '复制这段代码', run: () => navigator.clipboard.writeText(code.innerText) });
-  return out;
 }
