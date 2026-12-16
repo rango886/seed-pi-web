@@ -236,10 +236,6 @@ const layoutSliders = [
                 <span class="label">顶栏显示用量</span>
                 <input v-model="UI.topStatus" type="checkbox" class="switch" />
               </label>
-              <label class="item">
-                <span class="label">显示时间、模型与用量</span>
-                <input v-model="UI.showMeta" type="checkbox" class="switch" />
-              </label>
             </div>
           </section>
 

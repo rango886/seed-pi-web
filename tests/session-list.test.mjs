@@ -255,23 +255,23 @@ test('sidebar hides only the thumb at rest and shows it for hover, scrolling and
   assert.match(source, /forced-colors: active/);
 });
 
-test('sidebar header shares the search and list gutters and uses a font-independent centered pi mark', async () => {
+test('sidebar header gives the pi logo and wordmark generous spacing while using a font-independent centered pi mark', async () => {
   const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
   const icons = await fs.readFile(new URL('../web/src/components/Icon.vue', import.meta.url), 'utf8');
   const brand = source.match(/\.brand \{([^}]+)\}/)[1];
+  const brandLogo = source.match(/\.brand-logo \{([^}]+)\}/)[1];
   const logo = source.match(/\.logo \{([^}]+)\}/)[1];
+  const name = source.match(/\.name \{([^}]+)\}/)[1];
   const toggle = source.match(/\.brand > \.ib \{([^}]+)\}/)[1];
-  assert.match(brand, /padding: 10px var\(--side-gutter\);/);
-  assert.doesNotMatch(brand, /--side-inset/);
+  assert.match(brand, /padding: 18px var\(--side-gutter\) 18px calc\(var\(--side-gutter\) \+ 6px\);/);
+  assert.match(brandLogo, /display: inline-flex; align-items: center; gap: 10px;/);
   assert.match(source, /\.search \{[^}]*margin: 0 var\(--side-gutter\) 8px/);
-  for (const rule of [logo, toggle]) {
-    assert.match(rule, /width: 28px; height: 28px;/);
-  }
-  assert.match(toggle, /padding: 0;/);
+  assert.match(logo, /width: 32px; height: 32px;/);
+  assert.match(toggle, /width: 28px; height: 28px; padding: 0;/);
   assert.match(logo, /align-items: center; justify-content: center; flex: none/);
   assert.doesNotMatch(logo, /font-/);
-  assert.match(source, /<span class="logo" role="img" aria-label="pi"><Icon name="pi" :size="18" aria-hidden="true" \/><\/span>/);
-  assert.doesNotMatch(source, /class="name"|\.name \{/);
+  assert.match(name, /font-weight: 700;/);
+  assert.match(source, /<div class="brand-logo">\s*<span class="logo" aria-hidden="true"><Icon name="pi" :size="18" \/><\/span>\s*<span class="name">pi<\/span>\s*<\/div>/);
   assert.match(icons, /pi: 'M4 6h16M8 6 7 18M16 6v9c0 2 1 3 3 3h1'/);
 });
 

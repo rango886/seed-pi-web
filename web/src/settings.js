@@ -56,7 +56,6 @@ export const DEFAULTS = {
   sendKey: 'enter', // enter | ctrlEnter
   thinkingDisplay: 'collapsed', // collapsed | expanded
   toolsDisplay: 'collapsed',
-  showMeta: false, // 默认不显示每条消息的时间/模型/用量（在“⋯”菜单里打开）
   topStatus: true, // 顶栏右侧显示 token / 缓存 / 花费 / 上下文
   // 附件
   uploadDir: '{tmp}/seed-pi-web/{session}', // 拖进来/粘贴的文件上传到哪：{tmp} {cwd} {session} {date} {home}，相对路径按 cwd 解析
@@ -127,7 +126,6 @@ try {
 } catch {}
 if ((saved.__v || 1) < 2) {
   if (saved.font === "'Sarasa Term SC'") delete saved.font; // 没改过的，直接用新默认值
-  delete saved.showMeta; // v2 起默认改成“悬停才显示”
 }
 if ((saved.__v || 1) < 3) delete saved.avatars; // 头像去掉了，这个开关也没了
 if ((saved.__v || 1) < 4) delete saved.radius; // 旧值是“气泡圆角”，含义变了，回到新默认值
@@ -219,6 +217,7 @@ for (const [key, oldKey] of [['thinkingDisplay', 'thinkingOpen'], ['toolsDisplay
   delete saved[oldKey];
 }
 delete saved.hoverBox;
+delete saved.showMeta;
 delete saved.__v;
 
 export const UI = reactive({ ...DEFAULTS, ...saved });

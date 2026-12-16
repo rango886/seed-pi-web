@@ -153,9 +153,10 @@
 :root[data-ui='pi'] .msg { margin-bottom: var(--pi-line); }
 :root[data-ui='pi'] .msg .col { gap: 0; align-items: stretch; }
 :root[data-ui='pi'] .msg .me-bubble { max-width: 100%; width: 100%; border: 0; border-radius: var(--r); padding: var(--pi-line); font-size: var(--fs-user); line-height: var(--lh); }
+:root[data-ui='pi'] .msg .ai-text { margin: 0; }
 :root[data-ui='pi'] .msg .ai-bubble { padding: var(--pi-line); padding-bottom: 0; margin: 0; }
+:root[data-ui='pi'] .ai-actions { padding: 2px var(--pi-line) 0; }
 :root[data-ui='pi'] .user-actions { align-self: flex-end; }
-:root[data-ui='pi'] .ai .meta { font-size: var(--fs-xs); padding: 0 var(--pi-line); }
 :root[data-ui='pi'] .sys-card,
 :root[data-ui='pi'] .sys-pill { background: var(--pi-custom); border: 0; color: var(--pi-muted); }
 :root[data-ui='pi'] .blk { margin: 0; font-size: var(--fs-block); line-height: var(--lh); }
@@ -163,8 +164,8 @@
 :root[data-ui='pi'] .tool-execution.success { background: var(--pi-success); }
 :root[data-ui='pi'] .tool-execution.error { background: var(--pi-error); }
 :root[data-ui='pi'] .tool-execution + .tool-execution,
-:root[data-ui='pi'] .ai-bubble + .tool-execution,
 :root[data-ui='pi'] .thinking-block + .tool-execution { margin-top: var(--pi-line); }
+:root[data-ui='pi'] .ai-text + .tool-execution { margin-top: 4px; }
 :root[data-ui='pi'] .blk-head { padding: 0; align-items: baseline; }
 :root[data-ui='pi'] .blk-head:hover { background: transparent; }
 :root[data-ui='pi'] .blk-chip { font-size: inherit; color: var(--text); font-weight: bold; }
@@ -183,7 +184,7 @@
 :root[data-ui='pi'] .thinking-block .blk-body { margin: 0; color: var(--pi-thinking); max-height: min(380px, 50vh); overflow: auto; }
 :root[data-ui='pi'] .thinking-block .blk-body.thinking-tail { max-height: 6lh; overflow: hidden; }
 :root[data-ui='pi'] .thinking-block .think-prev { color: var(--pi-thinking); }
-:root[data-ui='pi'] .thinking-block + .ai-bubble { padding-top: 0; }
+:root[data-ui='pi'] .thinking-block + .ai-text .ai-bubble { padding-top: 0; }
 :root[data-ui='pi'] .tool-execution .body { min-width: 0; }
 
 /* Markdown：标题全部 1em，18px 段距，无代码卡片底色，原版表格和引用。 */

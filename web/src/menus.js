@@ -77,11 +77,6 @@ export function mainMenu() {
     (S.tabs.length || S.terms.length) && { label: '关闭全部标签页', run: () => closeAllTabs() },
     '-',
     { label: '顶栏显示用量', check: UI.topStatus, run: () => (UI.topStatus = !UI.topStatus) },
-    {
-      label: UI.showMeta ? '隐藏时间、模型与用量' : '显示时间、模型与用量',
-      check: UI.showMeta,
-      run: () => (UI.showMeta = !UI.showMeta),
-    },
     '-',
     { label: '界面设置', key: 'Ctrl+,', run: () => (view.settingsOpen = true) },
     { label: '快捷键', run: hotkeys },

@@ -23,6 +23,8 @@
   --shadow-sm: 0 1px 0 #30353005;
   --shadow: 0 1px 2px #30353008;
   --shadow-lg: 0 0 0 1px #e5e7e280, 0 8px 28px #30353012;
+  --warm-composer-shadow: 0 1px 2px rgba(48, 53, 48, 0.04), 0 8px 24px -12px rgba(48, 53, 48, 0.12);
+  --warm-composer-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), 0 8px 24px -12px rgba(48, 53, 48, 0.12);
   --ok: #27845f;
   --err: #c34d5c;
   --warn: #a87521;
@@ -73,6 +75,8 @@
   --shadow-sm: 0 0 transparent;
   --shadow: 0 0 0 1px #383d35;
   --shadow-lg: 0 0 0 1px #383d35, 0 8px 24px #00000066;
+  --warm-composer-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 10px 26px -12px rgba(0, 0, 0, 0.45);
+  --warm-composer-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent), 0 10px 26px -12px rgba(0, 0, 0, 0.45);
   --ok: #83cba5;
   --err: #ec94a0;
   --warn: #dcbd7b;
@@ -112,5 +116,42 @@
 
 /* 当前会话比普通悬停更醒目，仍保留左侧强调色标记。 */
 :root[data-ui='github-warm'] .sess.active { background: var(--warm-session-active); }
+
+/* 输入框：柔和淡边框 + 轻浮投影，聚焦时给出柔和强调光环；下方工具栏按钮去掉外框描边。 */
+:root[data-ui='github-warm'] .composer .box {
+  border-color: color-mix(in srgb, var(--line) 75%, transparent);
+  box-shadow: var(--warm-composer-shadow);
+}
+:root[data-ui='github-warm'] .composer .box.focused {
+  border-color: var(--accent);
+  box-shadow: var(--warm-composer-focus);
+}
+:root[data-ui='github-warm'] .composer .ibtn,
+:root[data-ui='github-warm'] .composer .chip,
+:root[data-ui='github-warm'] .composer .bar .btn:not(.primary) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+:root[data-ui='github-warm'] .composer .ibtn:hover,
+:root[data-ui='github-warm'] .composer .chip:hover,
+:root[data-ui='github-warm'] .composer .bar .btn:not(.primary):hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text);
+}
+:root[data-ui='github-warm'] .composer .bar .btn.primary { border-color: transparent; box-shadow: none; }
+:root[data-ui='github-warm'] .composer .chip.on { border-color: transparent; }
+:root[data-ui='github-warm'] .composer .chip:hover .caret { color: var(--text-2); }
+:root[data-ui='github-warm'] .composer .send {
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--gh-green) 28%, transparent);
+}
+:root[data-ui='github-warm'] .composer .send:disabled {
+  border-color: transparent;
+  background: var(--gh-btn);
+  color: var(--text-3);
+  box-shadow: none;
+}
 
 :root[data-ui='github-warm'] .modal-mask { background: #30353052; }

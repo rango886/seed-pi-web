@@ -1,7 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, branchDisabled } from '../store.js';
-import { UI } from '../settings.js';
+import { computed, onUnmounted, ref } from 'vue';
+import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, branchDisabled, toast } from '../store.js';
 import { rawUrl } from '../api.js';
 import { renderMarkdown, textOf, imagesOf, imageSrc, stripAnsi, fmtTokens, splitAttachments } from '../util.js';
 import { vMarkdownHtml } from '../markdown-html.js';
@@ -61,7 +60,51 @@ const meta = computed(() => {
 });
 const customText = computed(() => (typeof props.m.content === 'string' ? props.m.content : textOf(props.m.content)));
 // 还在流式输出的最后一段字：渲染结果不进缓存（它每 50ms 就变一次）
-const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value && i === blocks.value.length - 1 });
+const isLiveText = (i) => streaming.value && i === blocks.value.length - 1;
+const md = (b, i) => renderMarkdown(b.text, undefined, { live: isLiveText(i) });
+const canCopyText = (b, i) => b.type === 'text' && !!(b.text || '').trim() && !isLiveText(i);
+const lastCopyableIndex = computed(() => {
+  for (let i = blocks.value.length - 1; i >= 0; i--) {
+    if (canCopyText(blocks.value[i], i)) return i;
+  }
+  return -1;
+});
+const copied = ref({});
+const copyTimers = new Map();
+onUnmounted(() => {
+  for (const timer of copyTimers.values()) clearTimeout(timer);
+  copyTimers.clear();
+});
+async function writeClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
+  }
+  if (typeof document === 'undefined' || !document.body) return false;
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = !!document.execCommand?.('copy'); } catch {}
+  ta.remove();
+  return ok;
+}
+async function copyMarkdown(text, i) {
+  if (!(await writeClipboard(text))) return toast('复制失败', 'error');
+  copied.value = { ...copied.value, [i]: true };
+  clearTimeout(copyTimers.get(i));
+  copyTimers.set(i, setTimeout(() => {
+    copyTimers.delete(i);
+    const next = { ...copied.value };
+    delete next[i];
+    copied.value = next;
+  }, 1200));
+}
 </script>
 
 <template>
@@ -96,19 +139,20 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
           <img v-for="(im, i) in images" :key="i" :src="imageSrc(im)" />
         </div>
       </div>
-      <div v-if="m._entryId && !editing && !S.detached" class="user-actions" :class="{ versions: node?.versions.length > 1 }" aria-label="用户消息操作">
+      <div v-if="(m._entryId && !editing && !S.detached) || (!editing && time)" class="user-actions" :class="{ versions: node?.versions.length > 1 }" aria-label="用户消息操作">
         <span class="hover-actions">
-          <button type="button" :disabled="branchDisabled" title="修改并在当前会话创建新分支" aria-label="修改消息" @click="beginEdit(m)"><Icon name="edit" :size="15" /></button>
-          <button type="button" :disabled="branchDisabled" title="从此处分叉为新会话" aria-label="分叉为新会话" @click="forkMessage(m)"><Icon name="fork" :size="15" /></button>
+          <span v-if="time" class="meta">{{ time }}</span>
+          <template v-if="m._entryId && !S.detached">
+            <button type="button" :disabled="branchDisabled" title="修改并在当前会话创建新分支" aria-label="修改消息" @click="beginEdit(m)"><Icon name="edit" :size="15" /></button>
+            <button type="button" :disabled="branchDisabled" title="从此处分叉为新会话" aria-label="分叉为新会话" @click="forkMessage(m)"><Icon name="fork" :size="15" /></button>
+          </template>
         </span>
-        <template v-if="node?.versions.length > 1">
+        <template v-if="m._entryId && !S.detached && node?.versions.length > 1">
           <button type="button" :disabled="branchDisabled || versionIndex <= 0" aria-label="上一个提问版本" @click="switchVersion(m, -1)">‹</button>
           <span class="version-count" title="此处分叉的提问版本">{{ versionIndex + 1 }} / {{ node.versions.length }}</span>
           <button type="button" :disabled="branchDisabled || versionIndex >= node.versions.length - 1" aria-label="下一个提问版本" @click="switchVersion(m, 1)">›</button>
         </template>
       </div>
-      <!-- 消息底部的小字（模型/用量/时间）：默认不显示，在“⋯”菜单里手动打开才出现 -->
-      <div v-if="UI.showMeta && time" class="meta">{{ time }}</div>
     </div>
   </div>
 
@@ -118,14 +162,26 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
       <template v-for="(b, i) in blocks" :key="i">
         <!-- 思考过程：和工具调用用同一套 .blk 卡片样式 -->
         <ThinkingBlock v-if="showThinking(b)" :block="b" :streaming="streaming && i === blocks.length - 1" />
-        <div v-else-if="b.type === 'text' && b.text" class="bubble ai-bubble md" v-markdown-html="md(b, i)" />
+        <div v-else-if="b.type === 'text' && b.text" class="ai-text">
+          <div class="bubble ai-bubble md" v-markdown-html="md(b, i)" />
+          <div v-if="canCopyText(b, i)" class="ai-actions" :class="{ copied: copied[i] }" aria-label="回复正文操作">
+            <button
+              type="button"
+              :class="{ done: copied[i] }"
+              :title="copied[i] ? '已复制' : '复制 Markdown'"
+              :aria-label="copied[i] ? '已复制' : '复制 Markdown'"
+              @click="copyMarkdown(b.text, i)"
+            >
+              <Icon :name="copied[i] ? 'check' : 'copy'" :size="15" />
+            </button>
+            <span v-if="meta && i === lastCopyableIndex" class="meta">{{ meta }}</span>
+          </div>
+        </div>
         <ToolCard v-else-if="b.type === 'toolCall'" :call="b" :exec="S.tools[b.id]" :streaming="streaming" />
       </template>
       <div v-if="m.stopReason === 'error'" class="errbox">出错：{{ stripAnsi(m.errorMessage || '未知错误') }}</div>
       <div v-else-if="m.stopReason === 'aborted'" class="note-sm">已中断</div>
       <div v-else-if="m.stopReason === 'length'" class="note-sm warn">达到输出长度上限，回复被截断</div>
-      <!-- 模型/token/价格/时间：默认不显示，在“⋯”菜单里手动打开才出现 -->
-      <div v-if="UI.showMeta && meta" class="meta">{{ meta }}</div>
     </div>
   </div>
 
@@ -181,16 +237,24 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
 .me-bubble { background: var(--bubble-me); color: var(--bubble-me-text); border: 1px solid var(--bubble-me-border, transparent); max-width: min(80%, 720px); padding: calc(var(--sp2) - 1px) calc(var(--pad-x) - 2px); font-size: var(--fs-user); line-height: 1.6; }
 /* 正文上下都多留些空间，和前后的思考/工具块拉开距离；工具块之间仍保持紧凑 */
 /* align-self: stretch：正文铺满整栏，里面的代码块、图、表格才能真正两边填满（否则这块会缩到最长那行文字那么宽） */
-.ai-bubble { align-self: stretch; min-width: 0; background: none; border: 0; box-shadow: none; padding: 0 var(--pad-x); margin-block: var(--sp3); }
+.ai-text { align-self: stretch; min-width: 0; display: flex; flex-direction: column; margin-block: var(--sp3) 0; }
+.ai-bubble { align-self: stretch; min-width: 0; background: none; border: 0; box-shadow: none; padding: 0 var(--pad-x); }
+.ai-actions { align-self: flex-start; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 26px; padding: 4px var(--pad-x) 0; color: var(--text-3); font-size: var(--fs-xs); opacity: 0; transition: opacity 0.12s; }
+.ai-actions:hover, .ai-actions:focus-within, .ai-actions.copied { opacity: 1; }
+.ai-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: -5px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; }
+.ai-actions button:hover { background: var(--hover); color: var(--text); }
+.ai-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ai-actions button.done, .ai-actions button.done:hover { color: var(--ok); }
 .user-actions { display: flex; align-items: center; gap: 3px; min-height: 24px; color: var(--text-3); font-size: var(--fs-xs); opacity: 0; }
 .me:hover .user-actions, .me:focus-within .user-actions, .user-actions.versions { opacity: 1; }
-.hover-actions { display: inline-flex; opacity: 0; }
+.hover-actions { display: inline-flex; align-items: center; gap: 3px; opacity: 0; }
 .me:hover .hover-actions, .me:focus-within .hover-actions { opacity: 1; }
+.user-actions .meta { margin-right: 4px; }
 .user-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; }
 .user-actions button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .user-actions button:disabled { opacity: 0.4; cursor: default; }
 .version-count { font-variant-numeric: tabular-nums; }
-@media (hover: none) { .user-actions, .hover-actions { opacity: 1; } }
+@media (hover: none) { .user-actions, .hover-actions, .ai-actions { opacity: 1; } }
 .pre { font-family: var(--font-chat); white-space: pre-wrap; word-break: break-word; }
 .imgs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .imgs img { max-height: 160px; max-width: 260px; border-radius: var(--r-md); display: block; cursor: zoom-in; }
@@ -214,8 +278,8 @@ const md = (b, i) => renderMarkdown(b.text, undefined, { live: streaming.value &
 
 .errbox { margin: 0 var(--pad-x); background: var(--err-bg); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); border-radius: var(--r-md); padding: 8px var(--pad-x); white-space: pre-wrap; font-size: var(--fs-sm); }
 .note-sm { padding: 0 var(--pad-x); font-size: var(--fs-xs); color: var(--text-3); }
-/* 打开后才显示的模型/用量 */
-.meta { padding: 0 var(--pad-x); font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* 悬停操作行时显示的模型/用量/时间 */
+.meta { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* 卡片类：shell、系统消息 */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }

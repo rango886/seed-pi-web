@@ -6,11 +6,11 @@ import fs from 'node:fs/promises';
 import * as vue from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 
-async function setup(t, file, { props = {}, imports = {}, document = {}, storage = new Map() } = {}) {
+async function setup(t, file, { props = {}, imports = {}, document = {}, navigator = {}, storage = new Map() } = {}) {
   const source = await fs.readFile(new URL('../web/src/components/' + file, import.meta.url), 'utf8');
   const code = compileScript(parse(source).descriptor, { id: 'test' }).content;
   const noop = () => {};
-  const context = vm.createContext({ console, document, setTimeout, clearTimeout,
+  const context = vm.createContext({ console, document, navigator, setTimeout, clearTimeout,
     window: { innerWidth: 1000, innerHeight: 800, addEventListener: noop, removeEventListener: noop },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
     ResizeObserver: class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ contentRect: { height: el.clientHeight } }]); } disconnect() {} },
@@ -54,7 +54,7 @@ test('settings use flat grouped surfaces, no helper notes, collapsible previews 
   assert.doesNotMatch(settings, /modern|现代/);
   assert.match(app, /--top-height: 36px/);
   assert.match(app, /\.top \{[^}]*min-height: var\(--top-height\)[^}]*padding: 4px 6px 4px 8px/);
-  assert.match(side, /\.brand \{[^}]*padding: 10px var\(--side-gutter\)/);
+  assert.match(side, /\.brand \{[^}]*padding: 18px var\(--side-gutter\) 18px calc\(var\(--side-gutter\) \+ 6px\)/);
 });
 
 test('composer drops the context ring for a pi-style bottom status bar; usage state still behaves', async (t) => {
@@ -461,4 +461,90 @@ test('page content and lightbox use native context menus while special controls 
   ]) {
     assert.match(parse(src).descriptor.template.content, /@contextmenu/, `${name} keeps custom context menu`);
   }
+});
+
+test('assistant text blocks expose per-block hover copy-markdown actions and inline meta after streaming finishes', async (t) => {
+  const read = path => fs.readFile(new URL('../web/src/' + path, import.meta.url), 'utf8');
+  const [src, pi, menus, settingsPanel, settingsMod] = await Promise.all([
+    read('components/MessageItem.vue'), read('pi.css'), read('menus.js'), read('components/Settings.vue'), read('settings.js'),
+  ]);
+  const desc = parse(src).descriptor;
+  assert.match(desc.template.content, /class="ai-text"/);
+  assert.match(desc.template.content, /v-if="canCopyText\(b, i\)" class="ai-actions" :class="\{ copied: copied\[i\] \}"/);
+  assert.match(desc.template.content, /@click="copyMarkdown\(b\.text, i\)"/);
+  assert.match(desc.template.content, /<Icon :name="copied\[i\] \? 'check' : 'copy'" :size="15" \/>/);
+  assert.match(desc.template.content, /<span v-if="meta && i === lastCopyableIndex" class="meta">\{\{ meta \}\}<\/span>/);
+  assert.match(desc.styles[0].content, /\.ai-actions:hover, \.ai-actions:focus-within, \.ai-actions\.copied \{ opacity: 1; \}/);
+  assert.doesNotMatch(desc.styles[0].content, /\.ai-text:hover/, 'hovering over body prose does not reveal the action row');
+  assert.match(desc.styles[0].content, /@media \(hover: none\) \{[^}]*\.ai-actions \{ opacity: 1; \}/);
+  assert.match(pi, /:root\[data-ui='pi'\] \.thinking-block \+ \.ai-text \.ai-bubble \{ padding-top: 0; \}/);
+  assert.doesNotMatch(menus + settingsPanel, /显示时间、模型与用量|showMeta/);
+  assert.doesNotMatch(settingsMod, /showMeta:\s*false/);
+
+  const copiedTexts = [];
+  const toasts = [];
+  let failCopy = false;
+  const msg = vue.reactive({
+    role: 'assistant',
+    model: 'claude-sonnet',
+    usage: { input: 1200, output: 300, cost: { total: 0.0123 } },
+    timestamp: Date.now(),
+    stopReason: 'pending',
+    content: [
+      { type: 'text', text: '# 第一段\n\n内容 A' },
+      { type: 'toolCall', id: 't1', name: 'read', arguments: {} },
+      { type: 'text', text: '   ' },
+      { type: 'text', text: '## 第二段\n\n- 条目 B' },
+    ],
+  });
+  const { state: s } = await setup(t, 'MessageItem.vue', {
+    props: { m: msg },
+    navigator: {
+      clipboard: {
+        async writeText(text) {
+          if (failCopy) throw new Error('denied');
+          copiedTexts.push(text);
+        },
+      },
+    },
+    imports: {
+      '../store.js': {
+        S: vue.reactive({ edit: null, detached: null, tools: {} }),
+        openFile() {}, beginEdit() {}, forkMessage() {}, switchVersion() {},
+        conversationNodes: vue.computed(() => new Map()),
+        branchDisabled: vue.ref(false),
+        toast(text, kind) { toasts.push([text, kind]); },
+      },
+      '../api.js': { rawUrl: String },
+      '../util.js': {
+        renderMarkdown: (x) => x, textOf: () => '', imagesOf: () => [],
+        imageSrc: String, stripAnsi: String, fmtTokens: String,
+        splitAttachments: () => ({ text: '', attachments: [] }),
+      },
+      '../markdown-html.js': { vMarkdownHtml: {} },
+    },
+  });
+
+  assert.equal(s.canCopyText(msg.content[0], 0), true, 'completed text block before later blocks can be copied');
+  assert.equal(s.canCopyText(msg.content[2], 2), false, 'whitespace-only text block hides copy button');
+  assert.equal(s.canCopyText(msg.content[3], 3), false, 'streaming tail text block hides copy button');
+  assert.equal(s.lastCopyableIndex.value, 0);
+  assert.equal(s.meta.value, '', 'meta stays hidden while streaming');
+
+  msg.stopReason = 'stop';
+  await vue.nextTick();
+  assert.equal(s.canCopyText(msg.content[3], 3), true, 'tail text block shows copy button once streaming stops');
+  assert.equal(s.lastCopyableIndex.value, 3);
+  assert.match(s.meta.value, /claude-sonnet · ↑1200 ↓300 · \$0\.0123/);
+
+  await s.copyMarkdown(msg.content[0].text, 0);
+  await s.copyMarkdown(msg.content[3].text, 3);
+  assert.deepEqual(copiedTexts, ['# 第一段\n\n内容 A', '## 第二段\n\n- 条目 B']);
+  assert.equal(s.copied.value[0], true);
+  assert.equal(s.copied.value[3], true);
+
+  failCopy = true;
+  await s.copyMarkdown('fail', 1);
+  assert.equal(s.copied.value[1], undefined);
+  assert.deepEqual(toasts, [['复制失败', 'error']]);
 });
