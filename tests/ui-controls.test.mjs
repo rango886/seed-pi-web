@@ -6,11 +6,11 @@ import fs from 'node:fs/promises';
 import * as vue from 'vue';
 import { parse, compileScript } from 'vue/compiler-sfc';
 
-async function setup(t, file, { props = {}, imports = {}, document = {}, navigator = {}, storage = new Map() } = {}) {
+async function setup(t, file, { props = {}, imports = {}, document = {}, navigator = {}, storage = new Map(), fetch = globalThis.fetch } = {}) {
   const source = await fs.readFile(new URL('../web/src/components/' + file, import.meta.url), 'utf8');
   const code = compileScript(parse(source).descriptor, { id: 'test' }).content;
   const noop = () => {};
-  const context = vm.createContext({ console, document, navigator, setTimeout, clearTimeout,
+  const context = vm.createContext({ console, document, navigator, setTimeout, clearTimeout, AbortController, fetch,
     window: { innerWidth: 1000, innerHeight: 800, addEventListener: noop, removeEventListener: noop },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
     ResizeObserver: class { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ contentRect: { height: el.clientHeight } }]); } disconnect() {} },
@@ -547,4 +547,88 @@ test('assistant text blocks expose per-block hover copy-markdown actions and inl
   await s.copyMarkdown('fail', 1);
   assert.equal(s.copied.value[1], undefined);
   assert.deepEqual(toasts, [['复制失败', 'error']]);
+});
+
+test('file viewer supports download button and default-on HTML and PSD previews', async (t) => {
+  const source = await fs.readFile(new URL('../web/src/components/FileViewer.vue', import.meta.url), 'utf8');
+  const { descriptor, errors } = parse(source);
+  assert.deepEqual(errors, []);
+  const template = descriptor.template.content;
+  assert.match(template, /<button class="btn sm" title="下载这个文件" :disabled="!tab\.path \|\| !!tab\.error" @click="downloadPath\(tab\.path\)">下载<\/button>/);
+  assert.ok(template.indexOf('@ 引用') < template.indexOf('>下载<') && template.indexOf('>下载<') < template.indexOf('>刷新<'));
+  assert.match(template, /<iframe[\s\S]*?:srcdoc="htmlDoc"[\s\S]*?sandbox="allow-scripts allow-forms allow-popups allow-modals"/);
+  assert.doesNotMatch(template, /allow-same-origin/, 'sandboxed HTML preview must not allow same-origin access to app storage or token');
+
+  const downloads = [];
+  const fetched = [];
+  const revoked = [];
+  const fetchMock = async (url) => {
+    fetched.push(url);
+    return {
+      ok: true,
+      status: 200,
+      text: async () => '<html><body>full html</body></html>',
+      arrayBuffer: async () => new Uint8Array([56, 66, 80, 83]).buffer,
+    };
+  };
+  let psdCalls = 0;
+  const makeImports = () => ({
+    '../store.js': { S: vue.reactive({ cwd: '/repo', info: { platform: 'linux' } }), loadFile() {}, attachFromTree() {}, openDiff() {} },
+    '../git.js': { G: vue.reactive({ cwd: '/repo', data: null }), gitMark: () => null },
+    '../settings.js': { openLightbox() {} },
+    '../api.js': { rawUrl: (p) => '/api/fs/raw?path=' + encodeURIComponent(p) },
+    '../file-download.js': { downloadPath: (...args) => downloads.push(args) },
+    '../psd.js': {
+      renderPsdUrl: async () => {
+        const id = ++psdCalls;
+        return { url: `blob:psd-${id}`, width: 800, height: 600, revoke: () => revoked.push(id) };
+      },
+    },
+    '../util.js': {
+      highlightFile: (_, text) => text,
+      renderMarkdown: String,
+      IMAGE_EXT: /\.(png)$/i,
+      PSD_EXT: /\.psd$/i,
+      HTML_EXT: /\.html?$/i,
+      fmtSize: String,
+      mediaKind: () => '',
+    },
+  });
+
+  // HTML defaults to rendered preview and toggles to source code; truncated HTML fetches full content.
+  const htmlTab = vue.reactive({ path: '/repo/index.html', name: 'index.html', data: { text: '<h1>Hi</h1>', size: 11, mtime: 10, binary: false, truncated: false }, error: null, loading: false, line: 0, jump: 0 });
+  const { state: hs } = await setup(t, 'FileViewer.vue', { props: { tab: htmlTab }, imports: makeImports(), fetch: fetchMock });
+  assert.equal(hs.preview.value, true);
+  assert.equal(hs.canPreview.value, true);
+  assert.equal(hs.showHtmlPreview.value, true);
+  assert.equal(hs.showCode.value, false);
+  assert.equal(hs.htmlDoc.value, '<h1>Hi</h1>');
+  hs.downloadPath(htmlTab.path);
+  assert.deepEqual(downloads, [['/repo/index.html']]);
+  hs.preview.value = false;
+  assert.equal(hs.showHtmlPreview.value, false);
+  assert.equal(hs.showCode.value, true);
+
+  // PSD defaults to image preview, decodes via renderPsdUrl and revokes previous URL on refresh.
+  const psdTab = vue.reactive({ path: '/repo/design.psd', name: 'design.psd', data: { text: '', size: 4096, mtime: 1, binary: true, truncated: false }, error: null, loading: false, line: 0, jump: 0 });
+  const { state: ps } = await setup(t, 'FileViewer.vue', { props: { tab: psdTab }, imports: makeImports(), fetch: fetchMock });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(ps.isPsd.value, true);
+  assert.equal(ps.showCode.value, false);
+  assert.equal(ps.psd.url, 'blob:psd-1');
+  assert.equal(ps.psd.width, 800);
+  assert.equal(ps.psd.height, 600);
+  assert.match(fetched[0], /^\/api\/fs\/raw\?path=%2Frepo%2Fdesign\.psd&t=1$/);
+
+  psdTab.data = { text: '', size: 4096, mtime: 2, binary: true, truncated: false };
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(ps.psd.url, 'blob:psd-2');
+  assert.deepEqual(revoked, [1], 'previous PSD object URL is revoked on refresh');
+
+  // Truncated HTML loads full body for preview.
+  htmlTab.preview = true;
+  hs.preview.value = true;
+  htmlTab.data = { text: '<html>partial', size: 3000000, mtime: 20, binary: false, truncated: true };
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(hs.htmlDoc.value, '<html><body>full html</body></html>');
 });

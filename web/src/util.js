@@ -168,7 +168,7 @@ export function assetUrl(src, base = assetBase) {
 const KNOWN_EXT = new Set(
   ('js mjs cjs jsx ts tsx mts cts vue svelte py pyi rs go java kt kts c h cc cpp hpp cs php rb swift lua dart scala sql ' +
     'css scss sass less html htm xml json jsonl jsonc yaml yml toml ini cfg conf env properties md markdown mdx txt rst log csv tsv ' +
-    'sh bash zsh fish ps1 psm1 psd1 bat cmd png jpg jpeg gif webp bmp svg ico pdf lock gitignore dockerfile makefile ' +
+    'sh bash zsh fish ps1 psm1 psd1 bat cmd png jpg jpeg gif webp bmp svg ico psd pdf lock gitignore dockerfile makefile ' +
     'mp4 m4v webm mov mkv mp3 wav flac m4a aac ogg opus').split(' '),
 );
 const BAD_STRICT = /[\s<>"'`|*?(){}[\]=,;$&^%!#]/; // 行内代码里出现这些，基本就是代码不是路径
@@ -715,6 +715,8 @@ export function highlightFile(name, text) {
 }
 
 export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i;
+export const PSD_EXT = /\.psd$/i;
+export const HTML_EXT = /\.html?$/i;
 
 // ---------- 附件 ----------
 // 发给模型的只是路径：拼在提示词最后面，带编号，模型需要看内容时自己用 read 工具读。
@@ -729,7 +731,7 @@ export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).po
 // 文件树/附件前面那个小图标：目录给 folder，其余按扩展名猜，认不出来就是通用文件图标。
 // 返回的是 Icon.vue 里的图标名，所以这里只管名字，不管怎么画
 const EXT_ICONS = [
-  ['image', /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif|tiff?)$/i],
+  ['image', /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif|tiff?|psd)$/i],
   ['code', /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|pyi|rs|go|java|kt|kts|c|h|cc|cpp|hpp|cs|php|rb|swift|lua|dart|scala|sql|css|scss|sass|less|html?|xml)$/i],
   ['data', /\.(json|jsonl|jsonc|ya?ml|ini|cfg|conf|env|properties|csv|tsv|toml)$/i],
   ['doc', /\.(md|markdown|mdx|txt|rst|pdf|docx?|xlsx?|pptx?|rtf|tex|log)$/i],

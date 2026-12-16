@@ -1,10 +1,12 @@
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue';
+import { computed, reactive, ref, watch, nextTick, onUnmounted } from 'vue';
 import { S, loadFile, attachFromTree, openDiff } from '../store.js';
 import { G, gitMark } from '../git.js';
 import { openLightbox } from '../settings.js';
 import { rawUrl } from '../api.js';
-import { highlightFile, renderMarkdown, IMAGE_EXT, fmtSize, mediaKind } from '../util.js';
+import { downloadPath } from '../file-download.js';
+import { renderPsdUrl } from '../psd.js';
+import { highlightFile, renderMarkdown, IMAGE_EXT, PSD_EXT, HTML_EXT, fmtSize, mediaKind } from '../util.js';
 
 const props = defineProps({ tab: Object });
 const canDiff = computed(() => {
@@ -14,18 +16,120 @@ const canDiff = computed(() => {
   return file.startsWith(root + '/') && !gitMark(props.tab.path)?.ignored && !file.slice(root.length + 1).split('/').includes('.git');
 });
 const isImage = computed(() => IMAGE_EXT.test(props.tab.path));
+const isPsd = computed(() => PSD_EXT.test(props.tab.path));
+const isHtml = computed(() => HTML_EXT.test(props.tab.path));
 // 音视频直接用浏览器自己的播放器（地址走 /api/fs/raw，支持拖进度条）
 const media = computed(() => mediaKind(props.tab.path));
 const isMd = computed(() => /\.(md|markdown)$/i.test(props.tab.path));
+const canPreview = computed(() => isMd.value || isHtml.value);
 const preview = ref(true);
 const d = computed(() => props.tab.data);
 // markdown 预览里的相对图片（`![](img/a.png)`）按这个文件所在的目录找
 const baseDir = computed(() => String(props.tab.path || '').replace(/[\\/][^\\/]*$/, ''));
-// 只有真要显示源码时才高亮（markdown 预览、图片都用不上，大文件高亮一次要好几十毫秒）
-const showCode = computed(() => !!d.value && !d.value.binary && !isImage.value && !media.value && !(isMd.value && preview.value));
+// 只有真要显示源码时才高亮（markdown/html 预览、图片、PSD 都用不上，大文件高亮一次要好几十毫秒）
+const showCode = computed(
+  () => !!d.value && !d.value.binary && !isImage.value && !isPsd.value && !media.value && !(canPreview.value && preview.value),
+);
 const html = computed(() => (showCode.value ? highlightFile(props.tab.name, d.value.text) : ''));
 const lineCount = computed(() => (d.value?.text ? d.value.text.split('\n').length : 0));
 const gutter = computed(() => (showCode.value ? Array.from({ length: lineCount.value }, (_, i) => i + 1).join('\n') : ''));
+
+// ---------- PSD 预览：按需拉原始文件并在前端解码成图片 ----------
+const psd = reactive({ loading: false, error: '', url: '', width: 0, height: 0 });
+let psdRevoke = null;
+let psdController = null;
+let psdSeq = 0;
+
+function clearPsd() {
+  psdController?.abort();
+  psdController = null;
+  psdRevoke?.();
+  psdRevoke = null;
+  psd.loading = false;
+  psd.error = '';
+  psd.url = '';
+  psd.width = 0;
+  psd.height = 0;
+}
+
+watch(
+  () => [isPsd.value, props.tab.path, d.value, !!props.tab.error],
+  async ([active, path, data, hasError]) => {
+    clearPsd();
+    if (!active || !path || !data || hasError) return;
+    const seq = ++psdSeq;
+    const controller = new AbortController();
+    psdController = controller;
+    psd.loading = true;
+    try {
+      const res = await fetch(`${rawUrl(path)}&t=${data.mtime || 0}`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`读取失败（${res.status}）`);
+      const rendered = await renderPsdUrl(await res.arrayBuffer());
+      if (seq !== psdSeq || controller.signal.aborted) {
+        rendered.revoke();
+        return;
+      }
+      psdRevoke = rendered.revoke;
+      psd.url = rendered.url;
+      psd.width = rendered.width;
+      psd.height = rendered.height;
+    } catch (e) {
+      if (seq !== psdSeq || controller.signal.aborted) return;
+      psd.error = e?.message || String(e);
+    } finally {
+      if (seq === psdSeq) psd.loading = false;
+    }
+  },
+  { immediate: true },
+);
+
+// ---------- HTML 预览：2MB 以内直接用已读内容；超大 HTML 再补拉完整正文 ----------
+const htmlFull = reactive({ loading: false, error: '', text: '' });
+let htmlController = null;
+let htmlSeq = 0;
+
+function clearHtmlFull() {
+  htmlController?.abort();
+  htmlController = null;
+  htmlFull.loading = false;
+  htmlFull.error = '';
+  htmlFull.text = '';
+}
+
+watch(
+  () => [isHtml.value && preview.value, props.tab.path, d.value, !!props.tab.error],
+  async ([active, path, data, hasError]) => {
+    clearHtmlFull();
+    if (!active || !path || !data || data.binary || hasError || !data.truncated) return;
+    const seq = ++htmlSeq;
+    const controller = new AbortController();
+    htmlController = controller;
+    htmlFull.loading = true;
+    try {
+      const res = await fetch(`${rawUrl(path)}&t=${data.mtime || 0}`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`读取失败（${res.status}）`);
+      const text = await res.text();
+      if (seq !== htmlSeq || controller.signal.aborted) return;
+      htmlFull.text = text;
+    } catch (e) {
+      if (seq !== htmlSeq || controller.signal.aborted) return;
+      htmlFull.error = e?.message || String(e);
+    } finally {
+      if (seq === htmlSeq) htmlFull.loading = false;
+    }
+  },
+  { immediate: true },
+);
+
+const htmlDoc = computed(() => (d.value?.truncated ? htmlFull.text : d.value?.text || ''));
+const showHtmlPreview = computed(() => isHtml.value && preview.value && !!d.value && !d.value.binary && !props.tab.error);
+
+onUnmounted(() => {
+  psdSeq++;
+  htmlSeq++;
+  clearPsd();
+  clearHtmlFull();
+});
 // 点图片全屏看。预览里有多张就只在这份文件里的图之间翻（灯箱本身不挑来源）
 function zoomImage(e) {
   const img = e.target.closest?.('img');
@@ -68,16 +172,22 @@ watch(
   <div class="viewer">
     <div class="bar row">
       <span class="ellipsis grow" :title="tab.path">{{ tab.path }}</span>
-      <span v-if="d" class="dim">{{ size }}<template v-if="lineCount"> · {{ lineCount }} 行</template></span>
-      <label v-if="isMd" class="row chk"><input v-model="preview" type="checkbox" />预览</label>
+      <span v-if="d" class="dim">{{ size }}<template v-if="isPsd && psd.width && psd.height"> · {{ psd.width }} × {{ psd.height }}</template><template v-else-if="lineCount"> · {{ lineCount }} 行</template></span>
+      <label v-if="canPreview" class="row chk"><input v-model="preview" type="checkbox" />预览</label>
       <button v-if="canDiff" class="btn sm" title="对比上次提交与当前磁盘内容" @click="openDiff(tab.path, { mode: 'head', cwd: G.data.root })">对比</button>
       <button class="btn sm" title="把这个文件加到输入框的附件里" @click="attachFromTree(tab.path)">@ 引用</button>
+      <button class="btn sm" title="下载这个文件" :disabled="!tab.path || !!tab.error" @click="downloadPath(tab.path)">下载</button>
       <button class="btn sm" @click="loadFile(tab)">刷新</button>
     </div>
-    <div ref="contentEl" class="content">
+    <div ref="contentEl" class="content" :class="{ 'html-preview': showHtmlPreview }">
       <div v-if="tab.loading && !d" class="dim pad">加载中…</div>
       <div v-else-if="tab.error" class="err pad">{{ tab.error }}</div>
       <div v-else-if="isImage" class="img" @click="zoomImage"><img :src="rawUrl(tab.path) + '&t=' + (d?.mtime || 0)" alt="" /></div>
+      <div v-else-if="isPsd" class="img" @click="zoomImage">
+        <div v-if="psd.loading" class="dim pad">正在解析 PSD…</div>
+        <div v-else-if="psd.error" class="err pad">PSD 预览失败：{{ psd.error }}</div>
+        <img v-else-if="psd.url" :src="psd.url" :alt="tab.name" />
+      </div>
       <div v-else-if="media" :key="tab.path + (d?.mtime || 0)" class="img media-box">
         <!-- 套一层 .md-media，由 media.js 接管成自绘播放器（整个块按文件 + 修改时间重建，不跟 Vue 的补丁打架） -->
         <span class="md-media">
@@ -86,6 +196,19 @@ watch(
         </span>
       </div>
       <div v-else-if="d?.binary" class="dim pad">二进制文件，不显示内容</div>
+      <div v-else-if="showHtmlPreview" class="html-frame-wrap">
+        <div v-if="htmlFull.loading" class="dim pad">加载中…</div>
+        <div v-else-if="htmlFull.error" class="err pad">HTML 预览失败：{{ htmlFull.error }}</div>
+        <iframe
+          v-else
+          :key="tab.path + ':' + (tab.request || 0) + ':' + (d?.mtime || 0)"
+          class="html-frame"
+          :srcdoc="htmlDoc"
+          sandbox="allow-scripts allow-forms allow-popups allow-modals"
+          referrerpolicy="no-referrer"
+          :title="tab.name"
+        />
+      </div>
       <div v-else-if="isMd && preview" class="md pad mdview" v-html="renderMarkdown(d?.text, baseDir)" @click="zoomImage" />
       <div v-else-if="d" class="code">
         <pre class="gutter">{{ gutter }}</pre>
@@ -94,7 +217,7 @@ watch(
           <pre ref="srcEl" class="src hljs" v-html="html" />
         </div>
       </div>
-      <div v-if="d?.truncated && !isImage && !media" class="warn pad">文件太大，只显示了前 2MB</div>
+      <div v-if="d?.truncated && !isImage && !isPsd && !media && !showHtmlPreview" class="warn pad">文件太大，只显示了前 2MB</div>
     </div>
   </div>
 </template>
@@ -105,6 +228,9 @@ watch(
 .chk { gap: 6px; cursor: pointer; }
 .chk input { margin: 0; accent-color: var(--accent); }
 .content { flex: 1; overflow: auto; background: var(--panel); }
+.content.html-preview { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.html-frame-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.html-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; display: block; }
 .pad { padding: 16px 24px; }
 .mdview { max-width: 900px; margin: 0 auto; line-height: var(--lh); }
 /* 图片：直接放在面板底色上居中，不铺棋盘格 */
