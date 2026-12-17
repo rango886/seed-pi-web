@@ -159,7 +159,7 @@ export function expandPath(template, vars = {}, { base = os.homedir(), fallback 
 export function resolveUploadDir(template, { cwd, session }) {
   const base = cwd && path.isAbsolute(cwd) ? cwd : os.homedir();
   const vars = { tmp: os.tmpdir(), cwd: base, session: safePart(session) || 'default', date: new Date().toISOString().slice(0, 10), home: os.homedir() };
-  return expandPath(template, vars, { base, fallback: '{tmp}/seed-pi-web/{session}' });
+  return expandPath(template, vars, { base, fallback: '{cwd}' });
 }
 
 // 文件名里去掉系统不允许的字符，保留原名（中文也保留），方便模型和人看懂

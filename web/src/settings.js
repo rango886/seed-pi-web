@@ -58,7 +58,7 @@ export const DEFAULTS = {
   toolsDisplay: 'collapsed',
   topStatus: true, // 顶栏右侧显示 token / 缓存 / 花费 / 上下文
   // 附件
-  uploadDir: '{tmp}/seed-pi-web/{session}', // 拖进来/粘贴的文件上传到哪：{tmp} {cwd} {session} {date} {home}，相对路径按 cwd 解析
+  uploadDir: '{cwd}', // 拖进来/粘贴的文件上传到哪：{cwd} {tmp} {session} {date} {home}，相对路径按 cwd 解析
   uploadMaxMB: 500, // 单个文件上传上限
   keepAttachments: true, // 发送后附件留在输入框上面，下一轮接着带
   // 侧栏顶部按钮：隐藏后快捷键（Alt+N / Alt+Shift+N）照样能用
@@ -118,7 +118,7 @@ export const MONO_PRESETS = [
 ];
 
 const KEY = 'seed-pi-web-settings';
-export const VER = 23; // v23：输入框状态栏撤掉，用量挪到顶栏，statusBar 换成 topStatus 开关。
+export const VER = 24; // v24：默认上传目录改为 {cwd}。
 // 设置结构历史：<2 的那批默认字体是 Sarasa，升级时跟着换成系统字体；<3 去掉了头像开关；<4 气泡圆角改成了全局圆角；<5 正文默认不带边框；<6 气泡色固定跟随主题色；<7 系统字体栈不再把 system-ui 放第一位；<8 字体下拉改成一款一个（不再打包好几家字体）；<9 去掉更纱黑体，加霞鹜文楷；<10 系统字体栈的中文首选换成霞鹜文楷屏幕阅读版；<11 等宽字体栈里也加上了霞鹜文楷等宽屏幕阅读版；<12 默认整体样式换成 GitHub（苹方 + Consolas），等宽字体统一 Consolas；<13 输入框上面的状态信息改成默认显示
 let saved = {};
 try {
@@ -203,6 +203,10 @@ if ((saved.__v || 1) < 20 && saved.uiStyle === 'github-warm' && saved.accent ===
 if ((saved.__v || 1) < 21 && saved.uiStyle === 'pi' && saved.chatWidth === 800) {
   // pi 预设的聊天区宽度改成 980，跟其他样式一致；手动调过的宽度保持不变。
   saved.chatWidth = 980;
+}
+if ((saved.__v || 1) < 24 && saved.uploadDir === '{tmp}/seed-pi-web/{session}') {
+  // 默认上传目录改为 {cwd}；手动改过的自定义目录保持不变。
+  delete saved.uploadDir;
 }
 // showUsage → statusBar → topStatus：旧的“隐藏”沿用成关掉顶栏用量（导入旧备份也要清掉）
 if (saved.topStatus === undefined && saved.statusBar === 'hidden') saved.topStatus = false;
