@@ -38,6 +38,8 @@ const HELP = `${APP} ${PKG.version}
   ${APP} config set <键> <值>
   ${APP} config unset <键>      恢复默认
   ${APP} config path            配置文件在哪
+  ${APP} version / -v / --version
+                                查看版本号
 
 配置项：${Object.keys(KEYS).join(', ')}
 优先级：命令行参数 > 环境变量 > 配置文件（${CONFIG_FILE}）> 默认值
@@ -351,7 +353,9 @@ try {
     case 'config':
       await config(argv);
       break;
+    case 'version':
     case '-v':
+    case '-V':
     case '--version':
       console.log(PKG.version);
       break;

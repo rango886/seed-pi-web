@@ -64,6 +64,15 @@ async function checkAuth(url, token) {
   assert.equal(await websocketStatus(wsUrl + '?token=' + encodeURIComponent(token)), 101);
 }
 
+test('CLI version command and flags print package.json version', async t => {
+  const f = await fixture(t);
+  const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+  for (const arg of ['version', '-v', '-V', '--version']) {
+    assert.equal((await f.cli(arg)).trim(), pkg.version, `arg: ${arg}`);
+  }
+  assert.match(await f.cli('--help'), /version \/ -v \/ --version/);
+});
+
 test('startup initializes a persistent random token without changing other configuration; reads stay side-effect free', async t => {
   const f = await fixture(t);
   assert.equal(await f.run('console.log(JSON.stringify(c.loadConfig({}).token))'), '');

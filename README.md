@@ -71,6 +71,7 @@ Then open `http://localhost:5173/?token=<token-from-startup-log>`.
 | `seed-pi-web logs [-f] [-n lines]` | Print daemon logs (`-f` follow, `-n` line count). |
 | `seed-pi-web token [set <val> \| gen \| clear]` | Show, set, randomly generate, or clear the configured access token. |
 | `seed-pi-web config [get <key> \| set <key> <val> \| unset <key> \| path]` | Inspect or update configuration keys stored in `~/.seed-pi-web/config.json`. |
+| `seed-pi-web version` / `-v` / `--version` | Print the installed version number. |
 
 ---
 

@@ -71,6 +71,7 @@ npm run dev
 | `seed-pi-web logs [-f] [-n 行数]` | 查看后台日志（`-f` 持续跟踪，`-n` 指定行数）。 |
 | `seed-pi-web token [set <值> \| gen \| clear]` | 查看、手动设置、随机生成或清除配置文件中的访问 token。 |
 | `seed-pi-web config [get <键> \| set <键> <值> \| unset <键> \| path]` | 查看或修改 `~/.seed-pi-web/config.json` 中的配置项。 |
+| `seed-pi-web version` / `-v` / `--version` | 查看当前版本号。 |
 
 ---
 
