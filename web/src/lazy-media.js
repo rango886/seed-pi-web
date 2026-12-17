@@ -76,44 +76,113 @@ function startLoad(el, countSlot) {
 
   let settled = false;
   let timer = null;
-  const finish = (ok) => {
+  let loader = null;
+  let revealRaf1 = 0;
+  let revealRaf2 = 0;
+
+  const cancelReveal = () => {
+    if (typeof cancelAnimationFrame === 'function') {
+      if (revealRaf1) cancelAnimationFrame(revealRaf1);
+      if (revealRaf2) cancelAnimationFrame(revealRaf2);
+    }
+    revealRaf1 = 0;
+    revealRaf2 = 0;
+  };
+
+  const revealLoaded = () => {
+    rememberLoaded(url);
+    el.dataset.lazyState = 'loaded';
+    el.classList.add('lazy-reveal');
+    el.classList.remove('lazy-pending');
+    if (el.getAttribute('src') !== url) el.setAttribute('src', url);
+    if (typeof requestAnimationFrame === 'function') {
+      // 双 rAF 确保 opacity: 0 提交后再切到 lazy-loaded，淡入动画稳定触发且不强制同步回流
+      revealRaf1 = requestAnimationFrame(() => {
+        revealRaf1 = 0;
+        if (!el.isConnected || el.dataset.lazySrc !== url) return;
+        revealRaf2 = requestAnimationFrame(() => {
+          revealRaf2 = 0;
+          if (!el.isConnected || el.dataset.lazySrc !== url) return;
+          el.classList.remove('lazy-reveal');
+          el.classList.add('lazy-loaded');
+        });
+      });
+    } else {
+      el.classList.remove('lazy-reveal');
+      el.classList.add('lazy-loaded');
+    }
+  };
+
+  const finish = (ok, fromOffscreen = false) => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    el.removeEventListener('load', onLoad);
-    el.removeEventListener('error', onError);
+    if (loader) {
+      loader.onload = null;
+      loader.onerror = null;
+      loader = null;
+    } else {
+      el.removeEventListener('load', onDirectLoad);
+      el.removeEventListener('error', onDirectError);
+    }
     cleanups.delete(el);
     if (countSlot) activeCount = Math.max(0, activeCount - 1);
-    if (el.dataset.lazySrc === url) {
-      el.classList.remove('lazy-pending');
+    if (el.dataset.lazySrc === url && el.isConnected) {
       if (ok) {
-        rememberLoaded(url);
-        el.classList.add('lazy-loaded');
-        el.dataset.lazyState = 'loaded';
+        revealLoaded();
       } else {
+        el.classList.remove('lazy-pending', 'lazy-reveal');
         el.classList.add('lazy-error');
         el.dataset.lazyState = 'error';
+        // 离屏预加载失败时补发 error 事件，让附件缩略图等 @error 回退逻辑照常触发
+        if (fromOffscreen && typeof Event === 'function' && el.dispatchEvent) {
+          el.dispatchEvent(new Event('error'));
+        }
       }
     }
     pumpQueue();
   };
-  const onLoad = () => finish(true);
-  const onError = () => finish(false);
-  el.addEventListener('load', onLoad, { once: true });
-  el.addEventListener('error', onError, { once: true });
-  timer = setTimeout(() => finish(false), LOAD_TIMEOUT_MS);
+
+  const onDirectLoad = () => finish(true, false);
+  const onDirectError = () => finish(false, false);
+  timer = setTimeout(() => finish(false, !!loader), LOAD_TIMEOUT_MS);
+
   cleanups.set(el, () => {
+    cancelReveal();
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    el.removeEventListener('load', onLoad);
-    el.removeEventListener('error', onError);
+    if (loader) {
+      loader.onload = null;
+      loader.onerror = null;
+      loader = null;
+    } else {
+      el.removeEventListener('load', onDirectLoad);
+      el.removeEventListener('error', onDirectError);
+    }
     if (countSlot) activeCount = Math.max(0, activeCount - 1);
   });
 
+  if (typeof Image === 'function') {
+    // 离屏下载并预解码：期间页面上的 <img> 保持方形波纹占位动画，解码就绪后再一次性淡入
+    const img = new Image();
+    loader = img;
+    img.decoding = 'async';
+    img.onload = () => {
+      const done = () => finish(true, true);
+      if (typeof img.decode === 'function') img.decode().then(done, done);
+      else done();
+    };
+    img.onerror = () => finish(false, true);
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) img.onload();
+    return true;
+  }
+
+  el.addEventListener('load', onDirectLoad, { once: true });
+  el.addEventListener('error', onDirectError, { once: true });
   el.setAttribute('src', url);
-  // 浏览器内存缓存已同步完成时，立即收尾避免错过 load
-  if (el.complete && el.naturalWidth > 0) finish(true);
+  if (el.complete && el.naturalWidth > 0) finish(true, false);
   return true;
 }
 

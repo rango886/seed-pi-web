@@ -258,7 +258,8 @@ async function copyMarkdown(text, i) {
 @media (hover: none) { .user-actions, .hover-actions, .ai-actions { opacity: 1; } }
 .pre { font-family: var(--font-chat); white-space: pre-wrap; word-break: break-word; }
 .imgs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.imgs img { max-height: 160px; max-width: 260px; border-radius: var(--r-md); display: block; cursor: zoom-in; }
+.imgs img { height: 160px; max-height: 160px; width: auto; max-width: 260px; object-fit: scale-down; border-radius: var(--r-md); display: block; cursor: zoom-in; }
+.imgs img.lazy-pending { width: 160px; height: 160px; }
 /* 消息里带的附件：和输入框上面那一排长得一样（中间是类型、底部一条淡色横条放图标 + 名字），
    只是不能拖、不能删 */
 .atts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: flex-start; }

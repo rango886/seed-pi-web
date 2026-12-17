@@ -436,14 +436,90 @@ test('lazy-media defers image loading until text paint gate opens and bounds con
   assert.equal(imgs[4].getAttribute('src'), BLANK_IMG);
   assert.equal(imgs[5].getAttribute('src'), BLANK_IMG);
 
-  // Completing loaded images drains the remaining queue
+  // Completing loaded images drains the remaining queue and transitions pending -> reveal -> loaded
   imgs[0].fireLoad();
   imgs[1].fireLoad();
+  assert.equal(imgs[0].classList.contains('lazy-pending'), false);
+  assert.equal(imgs[0].classList.contains('lazy-reveal'), true);
+  frames.splice(0).forEach((cb) => cb());
+  frames.splice(0).forEach((cb) => cb());
+  assert.equal(imgs[0].classList.contains('lazy-reveal'), false);
   assert.equal(imgs[0].classList.contains('lazy-loaded'), true);
   assert.equal(imgs[4].getAttribute('src'), '/api/fs/raw?path=pic4.png');
   assert.equal(imgs[5].getAttribute('src'), '/api/fs/raw?path=pic5.png');
   // Clean up remaining in-flight timers so the test exits immediately
   imgs.slice(2).forEach((img) => img.fireLoad());
+  frames.splice(0).forEach((cb) => cb());
+  frames.splice(0).forEach((cb) => cb());
+});
+
+test('chat images use fixed height with square shimmer placeholder and offscreen preload reveal', async () => {
+  const [styleCss, msgVue, toolVue] = await Promise.all([
+    fs.readFile(new URL('../web/src/style.css', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../web/src/components/MessageItem.vue', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../web/src/components/ToolCard.vue', import.meta.url), 'utf8'),
+  ]);
+  assert.match(styleCss, /\.chat \.md img \{[^}]*height: var\(--chat-img-h\)/);
+  assert.match(styleCss, /\.chat \.md img\.lazy-pending \{ width: var\(--chat-img-h\); height: var\(--chat-img-h\); \}/);
+  assert.match(styleCss, /@keyframes lazy-shimmer/);
+  assert.match(msgVue, /\.imgs img\.lazy-pending \{ width: 160px; height: 160px; \}/);
+  assert.match(toolVue, /\.imgs img\.lazy-pending \{ width: 200px; height: 200px; \}/);
+
+  // Offscreen Image preloading keeps DOM img on BLANK_IMG shimmer until decoded, then swaps and fades in
+  const frames = [];
+  const loaders = [];
+  let ioCb = null;
+  const classes = new Set();
+  const attrs = {};
+  let dispatchedErrors = 0;
+  const imgEl = {
+    nodeType: 1, localName: 'img', isConnected: true, dataset: {}, complete: false, naturalWidth: 0,
+    classList: {
+      add: (...c) => c.forEach((x) => classes.add(x)),
+      remove: (...c) => c.forEach((x) => classes.delete(x)),
+      contains: (x) => classes.has(x),
+    },
+    setAttribute(k, v) { attrs[k] = v; },
+    getAttribute(k) { return attrs[k] ?? null; },
+    removeAttribute(k) { delete attrs[k]; },
+    hasAttribute(k) { return Object.hasOwnProperty.call(attrs, k); },
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { dispatchedErrors++; },
+  };
+  const context = vm.createContext({
+    console, setTimeout, clearTimeout,
+    Event: class { constructor(type) { this.type = type; } },
+    Image: class {
+      constructor() { loaders.push(this); }
+      decode() { return Promise.resolve(); }
+    },
+    requestAnimationFrame: (cb) => (frames.push(cb), frames.length),
+    cancelAnimationFrame: () => {},
+    document: { querySelectorAll: () => [imgEl] },
+    IntersectionObserver: class { constructor(cb) { ioCb = cb; } observe() {} unobserve() {} },
+  });
+  const mod = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/lazy-media.js', import.meta.url), 'utf8'), { context });
+  await mod.link(() => { throw new Error('unexpected import'); });
+  await mod.evaluate();
+  const { vLazySrc, BLANK_IMG } = mod.namespace;
+
+  vLazySrc.mounted(imgEl, { value: '/api/fs/raw?path=art.png' });
+  ioCb([{ target: imgEl, isIntersecting: true }]);
+  assert.equal(loaders.length, 1);
+  assert.equal(loaders[0].src, '/api/fs/raw?path=art.png');
+  assert.equal(imgEl.getAttribute('src'), BLANK_IMG, 'keeps shimmer placeholder on DOM element while downloading');
+  assert.equal(imgEl.classList.contains('lazy-pending'), true);
+
+  loaders[0].onload();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(imgEl.getAttribute('src'), '/api/fs/raw?path=art.png', 'swaps to real URL only after decode');
+  assert.equal(imgEl.classList.contains('lazy-pending'), false);
+  assert.equal(imgEl.classList.contains('lazy-reveal'), true);
+  frames.splice(0).forEach((cb) => cb());
+  frames.splice(0).forEach((cb) => cb());
+  assert.equal(imgEl.classList.contains('lazy-loaded'), true);
+  assert.equal(dispatchedErrors, 0);
 });
 
 test('PiAgent.snapshot caches externalized messages across session switches and invalidates on updates', async (t) => {

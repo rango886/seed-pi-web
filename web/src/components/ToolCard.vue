@@ -108,6 +108,7 @@ function openPath() {
 .hunk-sep { height: 1px; background: var(--line); margin: 6px 0; padding: 0 !important; }
 .del { background: var(--del-bg); color: var(--del-fg); }
 .add { background: var(--add-bg); color: var(--add-fg); }
-.imgs { padding: var(--sp2) var(--pad-x); }
-.imgs img { max-width: 100%; max-height: min(320px, 40vh); width: auto; height: auto; object-fit: contain; border-radius: var(--r-md); cursor: zoom-in; }
+.imgs { padding: var(--sp2) var(--pad-x); display: flex; flex-wrap: wrap; gap: 8px; }
+.imgs img { height: 200px; max-height: 200px; max-width: 100%; width: auto; object-fit: scale-down; border-radius: var(--r-md); cursor: zoom-in; }
+.imgs img.lazy-pending { width: 200px; height: 200px; }
 </style>
