@@ -251,8 +251,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
       </div>
 
       <ChatView v-show="S.activeTab === 'chat'" />
-      <!-- 文件标签页也一直挂着，来回切不用重新高亮 -->
-      <component :is="t.diff ? DiffViewer : FileViewer" v-for="t in S.tabs" v-show="S.activeTab === t.id" :key="t.id" :tab="t" />
+      <!-- 文件标签页也一直挂着，来回切不用重新高亮；未激活的标签推迟加载图片/PSD/高亮，切会话时不拖慢正文 -->
+      <component :is="t.diff ? DiffViewer : FileViewer" v-for="t in S.tabs" v-show="S.activeTab === t.id" :key="t.id" :tab="t" :active="S.activeTab === t.id" />
       <!-- 终端一直挂着（隐藏不销毁），切标签不会丢内容 -->
       <TerminalPanel v-if="S.info.terminal" v-show="inTerm" />
       <RightPanel />

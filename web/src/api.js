@@ -84,6 +84,8 @@ export const http = {
 };
 
 export const rawUrl = (p) => `/api/fs/raw?path=${encodeURIComponent(p)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+export const psdPreviewUrl = (p, { mtime = 0, size = 0 } = {}) =>
+  `/api/fs/psd-preview?path=${encodeURIComponent(p)}&t=${encodeURIComponent(mtime)}&s=${encodeURIComponent(size)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
 /** 让后端代下别的网站的文件（回来的是附件，浏览器直接存，不跳页面） */
 export const proxyDownloadUrl = (u) => `/api/download?url=${encodeURIComponent(u)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
 

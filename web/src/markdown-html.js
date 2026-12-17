@@ -39,6 +39,13 @@ function patchChildren(parent, next) {
         const media = current.querySelector('video, audio');
         const preload = node.querySelector('video, audio')?.getAttribute('preload');
         if (media && preload !== null && media.getAttribute('preload') !== preload) media.setAttribute('preload', preload);
+      } else if (node.localName === 'img' && node.hasAttribute('data-lazy-src') && current.getAttribute('data-lazy-src') === node.getAttribute('data-lazy-src')) {
+        // 已由 lazy-media.js 接管/加载的图片在流式补丁时保留当前 src 和加载态，不闪回占位图。
+        for (const name of ['alt', 'title']) {
+          const val = node.getAttribute(name);
+          if (val === null) current.removeAttribute(name);
+          else if (current.getAttribute(name) !== val) current.setAttribute(name, val);
+        }
       } else if (!key) {
         const keepCopyLabel = node.hasAttribute('data-copy') && current.hasAttribute('data-copy');
         for (const attr of [...current.attributes]) {
@@ -64,8 +71,8 @@ function patchChildren(parent, next) {
 
 function update(el, { value, oldValue }) {
   if (value === oldValue) return;
-  const hasState = !!el.querySelector('pre.code, [data-dgm-key], [data-media-key]');
-  // 没有代码块、图和播放器的普通 Markdown 不需要解析第二遍。
+  const hasState = !!el.querySelector('pre.code, [data-dgm-key], [data-media-key], img[data-lazy-src]');
+  // 没有代码块、图、懒加载图片和播放器的普通 Markdown 不需要解析第二遍。
   if (!hasState && !/<(?:video|audio)\b/i.test(value || '')) {
     el.innerHTML = value || '';
     return;

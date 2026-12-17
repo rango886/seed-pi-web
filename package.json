@@ -29,6 +29,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "ag-psd": "^34.2.6",
     "cross-spawn": "^7.0.6",
     "diff": "^9.0.0",
     "express": "^5.3.0",
@@ -42,7 +43,6 @@
     "@vitejs/plugin-vue": "^6.0.10",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "ag-psd": "^34.2.6",
     "concurrently": "^10.0.6",
     "dompurify": "^3.4.17",
     "highlight.js": "^11.12.0",

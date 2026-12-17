@@ -2,13 +2,14 @@
 // 只依赖 pi 文档里公开的 RPC 协议（JSONL over stdin/stdout），不碰 pi 内部实现，
 // 所以 pi 升级后一般不需要改这里。
 import { EventEmitter } from 'node:events';
-import { StringDecoder } from 'node:string_decoder';
+import fs from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import spawn from 'cross-spawn';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { BRIDGE_COMMAND, BRIDGE_REPLY } from './conversation.js';
+import { externalizeMessages } from './blobs.js';
 
 const CONVERSATION_EXTENSION = fileURLToPath(new URL('./extensions/conversation.js', import.meta.url));
 
@@ -49,6 +50,13 @@ export class PiAgent extends EventEmitter {
     this.bridgePending = new Map();
     this.bridgeCommand = null;
     this.conversationBusy = false;
+    this.messagesEpoch = 0;
+    this.snapshotCache = null; // { epoch, file, size, mtimeMs, messages }
+  }
+
+  invalidateSnapshotCache() {
+    this.messagesEpoch++;
+    this.snapshotCache = null;
   }
 
   start() {
@@ -63,16 +71,22 @@ export class PiAgent extends EventEmitter {
     this.child = child;
     this.alive = true;
 
-    // 严格按 LF 切分（文档要求，不能用 readline）
-    const decoder = new StringDecoder('utf8');
-    let buf = '';
+    // 严格按 LF 切分（文档要求，不能用 readline）；按 Buffer 拼接避免超大 JSON 行反复拷贝字符串
+    let pendingChunks = [];
     child.stdout.on('data', (chunk) => {
-      buf += decoder.write(chunk);
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        let line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (line.endsWith('\r')) line = line.slice(0, -1);
+      let start = 0;
+      let nl;
+      while ((nl = chunk.indexOf(10, start)) !== -1) {
+        let lineBuf = chunk.subarray(start, nl);
+        if (pendingChunks.length) {
+          pendingChunks.push(lineBuf);
+          lineBuf = Buffer.concat(pendingChunks);
+          pendingChunks = [];
+        }
+        start = nl + 1;
+        if (lineBuf.length && lineBuf[lineBuf.length - 1] === 13) lineBuf = lineBuf.subarray(0, -1);
+        if (!lineBuf.length) continue;
+        const line = lineBuf.toString('utf8');
         if (!line.trim()) continue;
         let rec;
         try {
@@ -82,6 +96,7 @@ export class PiAgent extends EventEmitter {
         }
         this.#handle(rec);
       }
+      if (start < chunk.length) pendingChunks.push(Buffer.from(chunk.subarray(start)));
     });
 
     child.stderr.setEncoding('utf8');
@@ -156,11 +171,13 @@ export class PiAgent extends EventEmitter {
         return;
       case 'message_end': // 写完的消息 get_messages 能拿到，前面的事件就不用留了
         this.live = [];
+        this.invalidateSnapshotCache();
         return;
       case 'agent_settled':
         this.live = [];
         this.sticky.delete('retry');
         this.sticky.delete('compaction');
+        this.invalidateSnapshotCache();
         return;
       case 'queue_update':
         this.sticky.set('queue', rec);
@@ -176,6 +193,7 @@ export class PiAgent extends EventEmitter {
         return;
       case 'compaction_end':
         this.sticky.delete('compaction');
+        this.invalidateSnapshotCache();
         return;
     }
     // 连续的文字增量合成一条，回复再长 live 也不会攒太多条
@@ -191,10 +209,29 @@ export class PiAgent extends EventEmitter {
 
   /**
    * 给新打开的页面拍一张“快照”：已经写完的消息 + 进行中的事件。
-   * get_messages 的回复在 pi 的输出流里有确定的位置，回复到达的那一刻（同步地）复制 live，
-   * 并调用 onSnap 让调用方马上开始转发后面的事件，这样不重不漏。
+   * 切走再切回未变化的活跃会话时直接命中已外置的快照缓存，避免 pi 反复吐出几十 MB base64 图片；
+   * 缓存未命中时走 get_messages，在回复到达的那一刻同步复制 live 并调用 onSnap，保证事件不重不漏。
    */
-  snapshot(onSnap) {
+  async snapshot(onSnap) {
+    const cached = this.snapshotCache;
+    if (cached && cached.epoch === this.messagesEpoch && cached.file === this.sessionFile) {
+      let fresh = false;
+      if (!this.sessionFile) {
+        fresh = !this.saved;
+      } else {
+        const st = await fs.stat(this.sessionFile).catch(() => null);
+        fresh = !!st && st.size === cached.size && st.mtimeMs === cached.mtimeMs;
+      }
+      // 异步 stat 期间如果有新消息写完导致 epoch 变化，退回走 get_messages
+      if (fresh && this.snapshotCache === cached && cached.epoch === this.messagesEpoch) {
+        const live = [...this.sticky.values(), ...this.live];
+        onSnap?.();
+        return { messages: cached.messages, live, running: this.running };
+      }
+    }
+
+    const reqEpoch = this.messagesEpoch;
+    const reqFile = this.sessionFile;
     const id = `w${++this.reqSeq}`;
     return new Promise((resolve, reject) => {
       this.pending.set(id, {
@@ -202,7 +239,22 @@ export class PiAgent extends EventEmitter {
           const live = [...this.sticky.values(), ...this.live];
           onSnap?.();
           if (!rec.success) return reject(new Error(rec.error || 'get_messages 失败'));
-          resolve({ messages: rec.data?.messages || [], live, running: this.running });
+          const messages = externalizeMessages(rec.data?.messages || []);
+          const captureEpoch = this.messagesEpoch;
+          if (captureEpoch === reqEpoch && this.sessionFile === reqFile) {
+            if (!reqFile) {
+              if (!this.saved) this.snapshotCache = { epoch: captureEpoch, file: null, size: 0, mtimeMs: 0, messages };
+            } else {
+              fs.stat(reqFile)
+                .then((st) => {
+                  if (this.messagesEpoch === captureEpoch && this.sessionFile === reqFile) {
+                    this.snapshotCache = { epoch: captureEpoch, file: reqFile, size: st.size, mtimeMs: st.mtimeMs, messages };
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+          resolve({ messages, live, running: this.running });
         },
         reject,
       });

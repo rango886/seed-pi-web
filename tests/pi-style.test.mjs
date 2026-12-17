@@ -41,6 +41,7 @@ async function tool(t, UI, props, file = 'ToolCard.vue') {
     '../store.js': { S: { cwd: '/repo', info: { sep: '/' } }, openFile() {} },
     '../settings.js': { UI },
     '../block-display.js': { useBlockDisplay },
+    '../lazy-media.js': { vLazySrc: {} },
     '../util.js': {
       toolSummary: (args) => args.command || '', toolPath: () => '',
       textOf: (blocks) => (blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'),

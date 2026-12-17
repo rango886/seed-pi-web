@@ -35,6 +35,7 @@ export const S = reactive({
   // 历史和模型目录由后端直接读取；发送消息或执行其他需要 pi 的命令时才起进程。
   lazy: null,
   starting: false, // 正在起 pi 进程
+  switching: false, // 正在切换会话（驱动正文淡出/淡入过渡）
   queue: { steering: [], followUp: [] },
   bashLive: null,
   // 扩展 UI
@@ -542,17 +543,30 @@ async function present(res, seq) {
   return true;
 }
 
+async function runSwitch(fn) {
+  const seq = ++switchSeq;
+  S.switching = true;
+  try {
+    return await present(await fn(), seq);
+  } finally {
+    if (seq === switchSeq) S.switching = false;
+  }
+}
+
 async function openDirRaw(cwd, force = false, sessionFile) {
   if (!force && (S.lazy || (S.agent?.alive && !S.agentExited)) && normPath(S.agent?.cwd || '') === normPath(cwd)) return;
-  const seq = ++switchSeq;
   // sessionFile：undefined = 用这个目录上次的会话；null = 不指定，由后端挑
-  await present(await call('attach', { cwd, sessionFile: sessionFile === undefined ? lastSessionOf(cwd) : sessionFile }), seq);
+  await runSwitch(() => call('attach', { cwd, sessionFile: sessionFile === undefined ? lastSessionOf(cwd) : sessionFile }));
 }
 export const openDir = guard(openDirRaw);
 
 async function openSessionRaw(file) {
-  const seq = ++switchSeq;
-  await present(await call('open_session', { file }), seq);
+  const currentFile = S.agent?.sessionFile || S.lazy?.file || S.detached?.file;
+  if (file && currentFile && !S.agentExited && normPath(currentFile) === normPath(file)) {
+    S.activeTab = 'chat';
+    return;
+  }
+  await runSwitch(() => call('open_session', { file }));
 }
 export const openSession = guard(openSessionRaw);
 
@@ -1719,8 +1733,7 @@ export function openDirPicker(mode = 'switch') {
 
 /** 在指定目录里开始一个新会话（当前标签页）。原来的会话在后台接着跑。 */
 async function newSessionRaw(cwd) {
-  const seq = ++switchSeq;
-  if (!(await present(await call('create_session', { cwd: cwd || S.cwd }), seq))) return;
+  if (!(await runSwitch(() => call('create_session', { cwd: cwd || S.cwd })))) return;
   S.composer.text = '';
   S.composer.images = [];
   S.edit = null;

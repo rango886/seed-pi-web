@@ -355,6 +355,7 @@ function mediaHtml(kind, href, label) {
 // 钩子在 DOMPurify 检查协议之前跑，所以换完的 /api/fs/raw?… 能顺利通过
 const MEDIA_TAGS = new Set(['img', 'video', 'audio', 'source', 'track']);
 const RAW_PREFIX = '/api/fs/raw?';
+const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 DOMPurify.addHook('uponSanitizeAttribute', (node, ev) => {
   if (!MEDIA_TAGS.has(node.nodeName.toLowerCase())) return;
   if (ev.attrName !== 'src' && ev.attrName !== 'poster') return;
@@ -369,6 +370,13 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (t === 'img') {
     if (!node.getAttribute('loading')) node.setAttribute('loading', 'lazy');
     if (!node.getAttribute('decoding')) node.setAttribute('decoding', 'async');
+    // 正文优先渲染：非小图把真实地址挪到 data-lazy-src，等首帧正文画完且滚到视口附近再由 lazy-media.js 异步拉取
+    const src = node.getAttribute('src') || '';
+    if (src && src !== BLANK_IMG && !(src.startsWith('data:') && src.length < 16384)) {
+      node.setAttribute('data-lazy-src', src);
+      node.setAttribute('src', BLANK_IMG);
+      node.classList?.add('lazy-img', 'lazy-pending');
+    }
   } else if (t === 'video' || t === 'audio') {
     node.setAttribute('preload', parseLive ? 'none' : node.getAttribute('preload') || 'metadata');
     node.removeAttribute('autoplay');

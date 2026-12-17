@@ -22,6 +22,7 @@ import { archiveKey, createSessionArchive, registerSessionArchive, registerSessi
 import { APP, HOME_DIR, STATE_FILE, readState } from './config.js';
 import { isLocalRequest, readClipboardFiles, resolveUploadDir, saveUpload, listProjectFiles, warmClipboard } from './attachments.js';
 import { externalizeBlobs, readBlob, resolveBlobImages, isValidImage } from './blobs.js';
+import { getPsdPreview, readPsdDimensions } from './psd-preview.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8787);
@@ -572,6 +573,8 @@ app.get(
 );
 
 const TEXT_LIMIT = 2 * 1024 * 1024;
+const BINARY_PEEK = 8192;
+const PSD_EXT_RE = /\.psd$/i;
 app.get(
   '/api/fs/read',
   wrap(async (req, res) => {
@@ -579,18 +582,66 @@ app.get(
     const st = await fsp.stat(file);
     if (st.isDirectory()) throw new Error('这是一个目录');
     const fh = await fsp.open(file, 'r');
-    const len = Math.min(st.size, TEXT_LIMIT);
-    const { buffer } = await fh.read(Buffer.alloc(len), 0, len, 0);
-    await fh.close();
-    const binary = buffer.subarray(0, 8000).includes(0);
-    res.json({
-      path: file,
-      size: st.size,
-      mtime: st.mtimeMs,
-      binary,
-      truncated: st.size > TEXT_LIMIT,
-      text: binary ? '' : buffer.toString('utf8'),
-    });
+    try {
+      // 先只读前 8KB 判断是不是二进制：百 MB 的 PSD / 图片 / 视频不用白白读 2MB 出来
+      const peekLen = Math.min(st.size, BINARY_PEEK);
+      const peekBuf = Buffer.allocUnsafe(peekLen);
+      const { bytesRead: peekRead } = peekLen ? await fh.read(peekBuf, 0, peekLen, 0) : { bytesRead: 0 };
+      const head = peekBuf.subarray(0, peekRead);
+      const binary = head.subarray(0, 8000).includes(0);
+      if (binary) {
+        const dims = PSD_EXT_RE.test(file) ? await readPsdDimensions(file) : null;
+        return res.json({
+          path: file,
+          size: st.size,
+          mtime: st.mtimeMs,
+          binary: true,
+          truncated: st.size > TEXT_LIMIT,
+          text: '',
+          ...(dims ? { width: dims.width, height: dims.height } : {}),
+        });
+      }
+      const len = Math.min(st.size, TEXT_LIMIT);
+      let full = head;
+      if (len > peekRead) {
+        full = Buffer.allocUnsafe(len);
+        head.copy(full, 0, 0, peekRead);
+        let got = peekRead;
+        while (got < len) {
+          const { bytesRead } = await fh.read(full, got, len - got, got);
+          if (!bytesRead) break;
+          got += bytesRead;
+        }
+        full = full.subarray(0, got);
+      }
+      res.json({
+        path: file,
+        size: st.size,
+        mtime: st.mtimeMs,
+        binary: false,
+        truncated: st.size > TEXT_LIMIT,
+        text: full.toString('utf8'),
+      });
+    } finally {
+      await fh.close().catch(() => {});
+    }
+  }),
+);
+
+// PSD 预览：后端在独立线程里只提取合成图并渲染成压缩 PNG 落盘缓存，浏览器不用下载上百 MB 的原始 PSD
+app.get(
+  '/api/fs/psd-preview',
+  wrap(async (req, res) => {
+    const file = path.resolve(String(req.query.path || ''));
+    const { cacheFile, meta } = await getPsdPreview(file, { maxDim: req.query.max });
+    const reqMtime = Number(req.query.t);
+    const reqSize = Number(req.query.s);
+    const immutable = Number.isFinite(reqMtime) && Math.abs(reqMtime - meta.mtimeMs) < 1 && (!Number.isFinite(reqSize) || reqSize === meta.size);
+    res.set('Cache-Control', immutable ? 'private, max-age=31536000, immutable' : 'private, no-cache');
+    if (meta.width) res.set('X-PSD-Width', String(meta.width));
+    if (meta.height) res.set('X-PSD-Height', String(meta.height));
+    res.type(meta.contentType);
+    res.sendFile(cacheFile, { dotfiles: 'allow' }, (err) => err && !res.headersSent && res.status(500).end());
   }),
 );
 
@@ -810,6 +861,7 @@ wss.on('connection', (ws, req) => {
         a.conversationBusy = true;
         let moved;
         const publish = async () => {
+          a.invalidateSnapshotCache();
           const snapshot = await a.conversation({ op: 'snapshot' });
           // Send the new prefix before starting generation, so viewers cannot mix
           // old-path history with new-path streaming events.
@@ -846,7 +898,12 @@ wss.on('connection', (ws, req) => {
       }
       let res;
       try { res = await a.request(outCmd); }
-      finally { if (exclusive) a.conversationBusy = false; }
+      finally {
+        if (exclusive) {
+          a.conversationBusy = false;
+          a.invalidateSnapshotCache();
+        }
+      }
       if (cmd.type === 'get_available_models' && res.success && res.data?.models) {
         const { getSupportedThinkingLevels } = await modelModules;
         res.data.models = res.data.models.map((m) => ({ ...m, thinkingLevels: getSupportedThinkingLevels(m) }));

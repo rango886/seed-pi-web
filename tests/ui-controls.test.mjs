@@ -180,6 +180,7 @@ test('welcome uses the sidebar logo, aligned label-first shortcuts and current s
     '../store.js': { S: vue.reactive({ messages: [], tick: 0 }), openDirPicker() {}, restartExited() {}, viewer: vue.ref(false) },
     '../settings.js': { UI, view: {}, openLightbox() {} },
     '../util.js': { splitAttachments() {} },
+    '../lazy-media.js': { deferChatMedia() {} },
   } });
   const rows = () => s.shortcutGroups.value.flatMap(group => group.rows);
   const keys = rows().map(([key]) => key);
@@ -522,6 +523,7 @@ test('assistant text blocks expose per-block hover copy-markdown actions and inl
         splitAttachments: () => ({ text: '', attachments: [] }),
       },
       '../markdown-html.js': { vMarkdownHtml: {} },
+      '../lazy-media.js': { vLazySrc: {} },
     },
   });
 
@@ -561,29 +563,25 @@ test('file viewer supports download button and default-on HTML and PSD previews'
 
   const downloads = [];
   const fetched = [];
-  const revoked = [];
   const fetchMock = async (url) => {
     fetched.push(url);
     return {
       ok: true,
       status: 200,
       text: async () => '<html><body>full html</body></html>',
-      arrayBuffer: async () => new Uint8Array([56, 66, 80, 83]).buffer,
+      json: async () => ({ error: 'mock error' }),
     };
   };
-  let psdCalls = 0;
-  const makeImports = () => ({
-    '../store.js': { S: vue.reactive({ cwd: '/repo', info: { platform: 'linux' } }), loadFile() {}, attachFromTree() {}, openDiff() {} },
+  const makeImports = (activeTab = '') => ({
+    '../store.js': { S: vue.reactive({ cwd: '/repo', activeTab, info: { platform: 'linux' } }), loadFile() {}, attachFromTree() {}, openDiff() {} },
     '../git.js': { G: vue.reactive({ cwd: '/repo', data: null }), gitMark: () => null },
     '../settings.js': { openLightbox() {} },
-    '../api.js': { rawUrl: (p) => '/api/fs/raw?path=' + encodeURIComponent(p) },
-    '../file-download.js': { downloadPath: (...args) => downloads.push(args) },
-    '../psd.js': {
-      renderPsdUrl: async () => {
-        const id = ++psdCalls;
-        return { url: `blob:psd-${id}`, width: 800, height: 600, revoke: () => revoked.push(id) };
-      },
+    '../api.js': {
+      rawUrl: (p) => '/api/fs/raw?path=' + encodeURIComponent(p),
+      psdPreviewUrl: (p, { mtime = 0, size = 0 } = {}) =>
+        `/api/fs/psd-preview?path=${encodeURIComponent(p)}&t=${mtime}&s=${size}`,
     },
+    '../file-download.js': { downloadPath: (...args) => downloads.push(args) },
     '../util.js': {
       highlightFile: (_, text) => text,
       renderMarkdown: String,
@@ -596,8 +594,8 @@ test('file viewer supports download button and default-on HTML and PSD previews'
   });
 
   // HTML defaults to rendered preview and toggles to source code; truncated HTML fetches full content.
-  const htmlTab = vue.reactive({ path: '/repo/index.html', name: 'index.html', data: { text: '<h1>Hi</h1>', size: 11, mtime: 10, binary: false, truncated: false }, error: null, loading: false, line: 0, jump: 0 });
-  const { state: hs } = await setup(t, 'FileViewer.vue', { props: { tab: htmlTab }, imports: makeImports(), fetch: fetchMock });
+  const htmlTab = vue.reactive({ id: '/repo/index.html', path: '/repo/index.html', name: 'index.html', data: { text: '<h1>Hi</h1>', size: 11, mtime: 10, binary: false, truncated: false }, error: null, loading: false, line: 0, jump: 0 });
+  const { state: hs } = await setup(t, 'FileViewer.vue', { props: { tab: htmlTab, active: true }, imports: makeImports('/repo/index.html'), fetch: fetchMock });
   assert.equal(hs.preview.value, true);
   assert.equal(hs.canPreview.value, true);
   assert.equal(hs.showHtmlPreview.value, true);
@@ -609,21 +607,30 @@ test('file viewer supports download button and default-on HTML and PSD previews'
   assert.equal(hs.showHtmlPreview.value, false);
   assert.equal(hs.showCode.value, true);
 
-  // PSD defaults to image preview, decodes via renderPsdUrl and revokes previous URL on refresh.
-  const psdTab = vue.reactive({ path: '/repo/design.psd', name: 'design.psd', data: { text: '', size: 4096, mtime: 1, binary: true, truncated: false }, error: null, loading: false, line: 0, jump: 0 });
-  const { state: ps } = await setup(t, 'FileViewer.vue', { props: { tab: psdTab }, imports: makeImports(), fetch: fetchMock });
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  // Hidden PSD tabs do not start rendering/fetching until activated (switching back to chat stays fast).
+  const psdTab = vue.reactive({ id: '/repo/design.psd', path: '/repo/design.psd', name: 'design.psd', data: { text: '', size: 104857600, mtime: 1, binary: true, truncated: true, width: 960, height: 14654 }, error: null, loading: false, line: 0, jump: 0 });
+  const psdProps = vue.reactive({ tab: psdTab, active: false });
+  const { state: ps } = await setup(t, 'FileViewer.vue', { props: psdProps, imports: makeImports('chat'), fetch: fetchMock });
   assert.equal(ps.isPsd.value, true);
   assert.equal(ps.showCode.value, false);
-  assert.equal(ps.psd.url, 'blob:psd-1');
-  assert.equal(ps.psd.width, 800);
-  assert.equal(ps.psd.height, 600);
-  assert.match(fetched[0], /^\/api\/fs\/raw\?path=%2Frepo%2Fdesign\.psd&t=1$/);
+  assert.equal(ps.psd.url, '', 'inactive PSD tab must not request preview on session switch');
+  assert.equal(fetched.length, 0, 'never downloads raw 100MB PSD');
 
-  psdTab.data = { text: '', size: 4096, mtime: 2, binary: true, truncated: false };
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(ps.psd.url, 'blob:psd-2');
-  assert.deepEqual(revoked, [1], 'previous PSD object URL is revoked on refresh');
+  // Activating the PSD tab uses the lightweight backend-rendered preview endpoint directly.
+  psdProps.active = true;
+  await vue.nextTick();
+  assert.equal(ps.psd.url, '/api/fs/psd-preview?path=%2Frepo%2Fdesign.psd&t=1&s=104857600');
+  assert.equal(ps.psd.width, 960);
+  assert.equal(ps.psd.height, 14654);
+  assert.equal(ps.psd.loading, true);
+  ps.onPsdLoad({ target: { naturalWidth: 268, naturalHeight: 4096 } });
+  assert.equal(ps.psd.loading, false);
+  assert.equal(ps.psd.width, 960, 'preserves original PSD dimensions over downscaled preview dimensions');
+  assert.equal(fetched.length, 0, 'never fetches raw PSD in browser');
+
+  psdTab.data = { text: '', size: 104857600, mtime: 2, binary: true, truncated: true, width: 960, height: 14654 };
+  await vue.nextTick();
+  assert.equal(ps.psd.url, '/api/fs/psd-preview?path=%2Frepo%2Fdesign.psd&t=2&s=104857600');
 
   // Truncated HTML loads full body for preview.
   htmlTab.preview = true;

@@ -146,7 +146,7 @@ export function externalizeMessage(m) {
   return next === m.content ? m : { ...m, content: next };
 }
 
-function externalizeMessages(list) {
+export function externalizeMessages(list) {
   if (!Array.isArray(list) || !list.length) return list;
   let out = null;
   for (let i = 0; i < list.length; i++) {

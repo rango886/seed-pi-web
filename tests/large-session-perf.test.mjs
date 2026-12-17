@@ -195,6 +195,7 @@ test('ChatView renders only the tail slice on switch, preserves scroll position 
     '../store.js': { S, openDirPicker: noop, restartExited: noop, viewer: false },
     '../settings.js': { UI: {}, view: {}, openLightbox: noop },
     '../util.js': { textOf: String, splitAttachments: (text) => ({ text, attachments: [] }) },
+    '../lazy-media.js': { deferChatMedia: noop },
   };
   const mod = new vm.SourceTextModule(code, { context });
   await mod.link(async (name) => {
@@ -252,16 +253,17 @@ test('ChatView renders only the tail slice on switch, preserves scroll position 
   assert.equal(el.scrollTop, 0);
 });
 
-test('images use lazy loading and async decoding, and setAssetBase preserves cached markdown across directories', async () => {
+test('images use text-first lazy loading and async decoding, and setAssetBase preserves cached markdown across directories', async () => {
   const [msgVue, toolVue, utilJs] = await Promise.all([
     fs.readFile(new URL('../web/src/components/MessageItem.vue', import.meta.url), 'utf8'),
     fs.readFile(new URL('../web/src/components/ToolCard.vue', import.meta.url), 'utf8'),
     fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(msgVue, /class="pic"[^>]*loading="lazy"[^>]*decoding="async"/);
-  assert.match(msgVue, /:src="imageSrc\(im\)"[^>]*loading="lazy"[^>]*decoding="async"/);
-  assert.match(toolVue, /:src="imageSrc\(im\)"[^>]*loading="lazy"[^>]*decoding="async"/);
+  assert.match(msgVue, /v-lazy-src="rawUrl\(a\.path\)"[^>]*class="pic"[^>]*loading="lazy"[^>]*decoding="async"/);
+  assert.match(msgVue, /v-lazy-src="imageSrc\(im\)"[^>]*loading="lazy"[^>]*decoding="async"/);
+  assert.match(toolVue, /v-lazy-src="imageSrc\(im\)"[^>]*loading="lazy"[^>]*decoding="async"/);
   assert.match(utilJs, /loading="lazy" decoding="async"/);
+  assert.match(utilJs, /data-lazy-src/);
   assert.doesNotMatch(utilJs, /function setAssetBase[\s\S]*?mdCache\.clear\(\)/);
 });
 
@@ -304,4 +306,182 @@ test('rapid session switching ignores stale responses so the latest selection al
   await pA;
   assert.equal(S.lazy.file, '/sessions/light-B.jsonl');
   assert.equal(S.messages[0].content, 'from B');
+  assert.equal(S.switching, false);
+});
+
+test('ChatView runs fade-out and fade-in transitions on session switches without delaying scroll positioning', async (t) => {
+  const source = await fs.readFile(new URL('../web/src/components/ChatView.vue', import.meta.url), 'utf8');
+  const descriptor = parse(source).descriptor;
+  const code = compileScript(descriptor, { id: 'test-fade' }).content;
+  const mounted = [], unmounted = [], frames = [], timers = [];
+  const noop = () => {};
+  let deferred = 0;
+  const S = vue.reactive({ messages: [], tick: 0, activeTab: 'chat', switching: false, widgets: {}, queue: { steering: [], followUp: [] }, branchJump: null });
+  const context = vm.createContext({
+    console,
+    window: { addEventListener: noop, removeEventListener: noop },
+    CSS: { escape: String },
+    requestAnimationFrame: (cb) => (frames.push(cb), frames.length),
+    cancelAnimationFrame: noop,
+    setTimeout: (cb) => (timers.push(cb), timers.length),
+    clearTimeout: noop,
+    ResizeObserver: class { observe() {} disconnect() {} },
+  });
+  const imports = {
+    '../store.js': { S, openDirPicker: noop, restartExited: noop, viewer: false },
+    '../settings.js': { UI: {}, view: {}, openLightbox: noop },
+    '../util.js': { textOf: String, splitAttachments: (text) => ({ text, attachments: [] }) },
+    '../lazy-media.js': { deferChatMedia: () => { deferred++; } },
+  };
+  const mod = new vm.SourceTextModule(code, { context });
+  await mod.link(async (name) => {
+    const values = name === 'vue'
+      ? { ...vue, onMounted: (cb) => mounted.push(cb), onUnmounted: (cb) => unmounted.push(cb) }
+      : name.endsWith('.vue') ? { default: {} } : imports[name];
+    return new vm.SyntheticModule(Object.keys(values), function () {
+      for (const [k, v] of Object.entries(values)) this.setExport(k, v);
+    }, { context });
+  });
+  await mod.evaluate();
+  const scope = vue.effectScope();
+  const s = scope.run(() => mod.namespace.default.setup({}, { expose: noop, emit: noop }));
+  t.after(() => { unmounted.forEach((cb) => cb()); scope.stop(); });
+  mounted.forEach((cb) => cb());
+
+  assert.equal(s.fadePhase.value, 'idle');
+  S.switching = true;
+  await vue.nextTick();
+  assert.equal(s.fadePhase.value, 'out', 'content fades out while switching');
+
+  S.messages = [{ _k: 1, role: 'user', content: 'hello' }];
+  S.switching = false;
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(deferred, 1, 'defers image loading until after text paint');
+  assert.equal(s.fadePhase.value, 'entering', 'starts hidden for fade-in');
+
+  // Double rAF advances entering -> in, then timer resets to idle
+  frames.splice(0).forEach((cb) => cb());
+  assert.equal(s.fadePhase.value, 'entering');
+  frames.splice(0).forEach((cb) => cb());
+  assert.equal(s.fadePhase.value, 'in');
+  timers.splice(0).forEach((cb) => cb());
+  assert.equal(s.fadePhase.value, 'idle');
+});
+
+test('lazy-media defers image loading until text paint gate opens and bounds concurrent loads', async () => {
+  const frames = [];
+  let ioCb = null;
+  const allImgs = [];
+  function makeImg() {
+    const listeners = new Map();
+    const classes = new Set();
+    const attrs = {};
+    const img = {
+      nodeType: 1,
+      localName: 'img',
+      isConnected: true,
+      dataset: {},
+      complete: false,
+      naturalWidth: 0,
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+      },
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k] ?? null; },
+      removeAttribute(k) { delete attrs[k]; },
+      hasAttribute(k) { return Object.hasOwnProperty.call(attrs, k); },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      removeEventListener(type) { listeners.delete(type); },
+      fireLoad() { this.complete = true; this.naturalWidth = 100; listeners.get('load')?.(); },
+    };
+    allImgs.push(img);
+    return img;
+  }
+
+  const context = vm.createContext({
+    console,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: (cb) => (frames.push(cb), frames.length),
+    cancelAnimationFrame: () => {},
+    document: { querySelectorAll: () => allImgs.filter((i) => i.dataset.lazySrc) },
+    IntersectionObserver: class {
+      constructor(cb) { ioCb = cb; }
+      observe() {}
+      unobserve() {}
+    },
+  });
+  const mod = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/lazy-media.js', import.meta.url), 'utf8'), { context });
+  await mod.link(() => { throw new Error('unexpected import'); });
+  await mod.evaluate();
+  const { vLazySrc, deferChatMedia, BLANK_IMG } = mod.namespace;
+
+  // Activate text-first gate
+  deferChatMedia();
+  const imgs = Array.from({ length: 6 }, () => makeImg());
+  imgs.forEach((img, i) => vLazySrc.mounted(img, { value: `/api/fs/raw?path=pic${i}.png` }));
+
+  // Even when intersecting, nothing fetches until text has painted (2 rAFs)
+  ioCb(imgs.map((target) => ({ target, isIntersecting: true })));
+  assert.ok(imgs.every((img) => img.getAttribute('src') === BLANK_IMG), 'no image starts before text paint gate opens');
+
+  // Open gate via double rAF: max 4 concurrent images start loading
+  frames.splice(0).forEach((cb) => cb());
+  frames.splice(0).forEach((cb) => cb());
+  const started = imgs.filter((img) => img.getAttribute('src') !== BLANK_IMG);
+  assert.equal(started.length, 4, 'concurrency capped at 4 simultaneous image loads');
+  assert.equal(imgs[4].getAttribute('src'), BLANK_IMG);
+  assert.equal(imgs[5].getAttribute('src'), BLANK_IMG);
+
+  // Completing loaded images drains the remaining queue
+  imgs[0].fireLoad();
+  imgs[1].fireLoad();
+  assert.equal(imgs[0].classList.contains('lazy-loaded'), true);
+  assert.equal(imgs[4].getAttribute('src'), '/api/fs/raw?path=pic4.png');
+  assert.equal(imgs[5].getAttribute('src'), '/api/fs/raw?path=pic5.png');
+  // Clean up remaining in-flight timers so the test exits immediately
+  imgs.slice(2).forEach((img) => img.fireLoad());
+});
+
+test('PiAgent.snapshot caches externalized messages across session switches and invalidates on updates', async (t) => {
+  const { PiAgent } = await import('../server/pi-agent.js');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seed-agent-snap-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'sess.jsonl');
+  await fs.writeFile(file, '{"type":"session","id":"s1"}\n');
+
+  const agent = new PiAgent({ cwd: dir, sessionFile: file });
+  agent.alive = true;
+  agent.saved = true;
+  let rpcCalls = 0;
+  const big = makeBase64(24 * 1024, 11);
+  agent.write = (cmd) => {
+    rpcCalls++;
+    const p = agent.pending.get(cmd.id);
+    agent.pending.delete(cmd.id);
+    p.resolve({
+      type: 'response',
+      id: cmd.id,
+      success: true,
+      data: { messages: [{ role: 'user', content: [{ type: 'image', mimeType: 'image/png', data: big.b64 }] }] },
+    });
+  };
+
+  const s1 = await agent.snapshot();
+  assert.equal(rpcCalls, 1);
+  assert.ok(s1.messages[0].content[0].blob, 'large image externalized once');
+  await new Promise((r) => setTimeout(r, 20)); // allow async fs.stat to populate snapshotCache
+
+  // Second switch back hits cache without calling get_messages on pi
+  const s2 = await agent.snapshot();
+  assert.equal(rpcCalls, 1, 'repeat snapshot hits cache with zero IPC');
+  assert.equal(s2.messages, s1.messages);
+
+  // Invalidation forces fresh get_messages
+  agent.invalidateSnapshotCache();
+  await agent.snapshot();
+  assert.equal(rpcCalls, 2);
 });

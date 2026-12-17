@@ -14,9 +14,11 @@ import { start } from './store.js';
 import { startDiagramBinder } from './diagram.js';
 import { startMdActions } from './md-actions.js';
 import { startMediaBinder } from './media.js';
+import { startLazyMediaBinder } from './lazy-media.js';
 
 createApp(App).mount('#app');
 startDiagramBinder();
 startMediaBinder();
+startLazyMediaBinder();
 startMdActions();
 start();

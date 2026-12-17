@@ -8,6 +8,7 @@ import ChatOutline from './ChatOutline.vue';
 import { UI, view, openLightbox } from '../settings.js';
 import Icon from './Icon.vue';
 import { splitAttachments } from '../util.js';
+import { deferChatMedia } from '../lazy-media.js';
 
 const scroller = ref(null);
 const inner = ref(null);
@@ -32,6 +33,48 @@ watch(shortcutsOpen, (open) => {
   try { localStorage.setItem('seed-pi-web-welcome-seen', '1'); } catch {}
 });
 let ro, roDock;
+// 会话切换时的渐出/渐入动画状态：idle | out | entering | in
+const fadePhase = ref('idle');
+let fadeRaf = 0;
+let fadeTimer = null;
+function clearFadeTimers() {
+  if (fadeRaf) cancelAnimationFrame(fadeRaf);
+  fadeRaf = 0;
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+}
+function triggerFadeIn() {
+  clearFadeTimers();
+  fadePhase.value = 'entering';
+  // 双 rAF 确保浏览器先提交 fade-entering 的初始透明度，再在下一帧启动渐入过渡
+  fadeRaf = requestAnimationFrame(() => {
+    fadeRaf = requestAnimationFrame(() => {
+      fadeRaf = 0;
+      if (fadePhase.value !== 'entering') return;
+      fadePhase.value = 'in';
+      fadeTimer = setTimeout(() => {
+        fadeTimer = null;
+        if (fadePhase.value === 'in') fadePhase.value = 'idle';
+      }, 220);
+    });
+  });
+}
+watch(
+  () => !!S.switching,
+  (switching) => {
+    if (switching) {
+      clearFadeTimers();
+      fadePhase.value = 'out';
+    } else if (fadePhase.value === 'out') {
+      fadePhase.value = 'in';
+      fadeTimer = setTimeout(() => {
+        fadeTimer = null;
+        if (fadePhase.value === 'in') fadePhase.value = 'idle';
+      }, 220);
+    }
+  },
+);
+onUnmounted(clearFadeTimers);
 
 /** 离底部还剩多少像素 */
 function gapOf() {
@@ -171,13 +214,16 @@ watch(
       });
       return;
     }
+    deferChatMedia();
     renderStart.value = tailStart;
     stick = true;
     away.value = false;
+    fadePhase.value = 'entering';
     nextTick(() => {
       toBottom();
       syncAway();
       fillViewport();
+      triggerFadeIn();
     });
   },
 );
@@ -201,11 +247,13 @@ async function jumpEntry(id, offset = 12) {
 
 // 点对话里的图片：全屏看大图，左右能翻这个会话里的所有图片（markdown 的图和用户发的图都算）
 function openImg(img) {
-  const all = [...(scroller.value?.querySelectorAll('.md img, .imgs img') || [])].filter((el) => !el.complete || el.naturalWidth > 0);
+  const all = [...(scroller.value?.querySelectorAll('.md img, .imgs img') || [])].filter(
+    (el) => !el.classList?.contains('lazy-error') && (!el.complete || el.naturalWidth > 0),
+  );
   const i = all.indexOf(img);
   if (i < 0) return;
   openLightbox(
-    all.map((el) => ({ src: el.currentSrc || el.src, alt: el.alt || el.title || '' })),
+    all.map((el) => ({ src: el.dataset?.lazySrc || el.currentSrc || el.src, alt: el.alt || el.title || '' })),
     i,
   );
 }
@@ -286,7 +334,7 @@ const shortcutGroups = computed(() => [
 <template>
   <div class="chat">
     <div ref="scroller" class="scroll" :class="{ welcoming: !S.messages.length && !S.agentExited }" tabindex="-1" @scroll="onScroll" @click="onClick">
-      <div ref="inner" class="inner" :style="{ paddingBottom: dockH ? dockH + 8 + 'px' : null }">
+      <div ref="inner" class="inner" :class="'fade-' + fadePhase" :style="{ paddingBottom: dockH ? dockH + 8 + 'px' : null }">
         <div v-if="S.detached" class="banner detach">
           <div class="row">
             <b class="warn">这个会话原来的目录已经不存在了</b>
@@ -375,6 +423,10 @@ const shortcutGroups = computed(() => [
 /* 对话铺满整个区域，输入区悬在它上面：对话能从输入框底下滚过去 */
 .scroll { position: absolute; inset: 0; overflow-y: auto; outline: none; scrollbar-gutter: stable both-edges; }
 .inner { padding: var(--sp5) var(--gut) var(--sp4); max-width: calc(var(--chat-w) + 2 * var(--gut)); margin: 0 auto; }
+/* 切换会话时正文的渐出 / 渐入动画：只动 opacity 和轻微纵向位移，不影响滚动高度 */
+.inner.fade-out { opacity: 0; transition: opacity 0.11s ease-out; }
+.inner.fade-entering { opacity: 0; transform: translateY(4px); transition: none; }
+.inner.fade-in { opacity: 1; transform: none; transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
 .scroll.welcoming { display: flex; flex-direction: column; }
 .welcoming .inner { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
 .welcome { flex: 1; text-align: center; padding: 32px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
@@ -395,6 +447,7 @@ const shortcutGroups = computed(() => [
 .welcome .big:active { animation: none; transform: scale(0.94); } /* 按下的瞬间结束动画（首次点击也是），给个回弹手感 */
 @media (prefers-reduced-motion: reduce) {
   .welcome .big.idle, .welcome .big.idle svg, .welcome .big.idle::after { animation: none; }
+  .inner.fade-out, .inner.fade-entering, .inner.fade-in { opacity: 1; transform: none; transition: none; }
 }
 .tips { width: 100%; max-width: 780px; margin-top: 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; font-size: var(--fs-sm); color: var(--text-2); text-align: left; }
 .tip-group { min-width: 0; }

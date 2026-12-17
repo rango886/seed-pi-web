@@ -355,6 +355,14 @@ a:hover { text-decoration: underline; }
 /* 图片：保持原比例，高度封顶（不然一张竖图就占满整个屏幕，对话看着很不均衡），
    点了会打开全屏灯箱，所以鼠标是放大镜 */
 .md img { max-width: 100%; max-height: min(420px, 46vh); width: auto; height: auto; object-fit: contain; border-radius: var(--r-md); cursor: zoom-in; }
+/* 异步懒加载图片：加载前展示轻柔占位底色，解码完成后淡入；独立块图留最小占位尺寸，行内小图标不撑破行高 */
+img.lazy-img { transition: opacity 0.18s ease; }
+img.lazy-pending { opacity: 0.72; background: var(--hover); }
+.md p > img.lazy-pending:only-child, .imgs img.lazy-pending { min-width: 120px; min-height: 80px; }
+img.lazy-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  img.lazy-img { transition: none; }
+}
 /* 媒体上下只留一点点：外面的段落已经有 --para 的间距了，再叠一大截就显得空。
    独占一段的图片改成块级，去掉行内图片底下那截基线空隙；一排徽章这种多张图仍然是行内。
    只作用于 Markdown，不影响独立文件播放器。 */

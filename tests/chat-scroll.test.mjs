@@ -31,6 +31,7 @@ async function setup(t, file = 'ChatView.vue', props = {}) {
     '../store.js': { S, openDirPicker: noop, restartExited: noop, viewer: false },
     '../settings.js': { UI: {}, view: {}, openLightbox: noop },
     '../util.js': { textOf: String, splitAttachments: (text) => ({ text, attachments: [] }) },
+    '../lazy-media.js': { deferChatMedia: noop },
   };
   const mod = new vm.SourceTextModule(code, { context });
   await mod.link(async (name) => {

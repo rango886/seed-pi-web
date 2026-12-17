@@ -4,6 +4,7 @@ import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, 
 import { rawUrl } from '../api.js';
 import { renderMarkdown, textOf, imagesOf, imageSrc, stripAnsi, fmtTokens, splitAttachments } from '../util.js';
 import { vMarkdownHtml } from '../markdown-html.js';
+import { vLazySrc } from '../lazy-media.js';
 import ToolCard from './ToolCard.vue';
 import ThinkingBlock from './ThinkingBlock.vue';
 import AttTooltip from './AttTooltip.vue';
@@ -123,7 +124,7 @@ async function copyMarkdown(text, i) {
             @mouseenter="showTip($event, a)"
             @mouseleave="tip = null"
           >
-            <img v-if="isImg(a)" class="pic" :src="rawUrl(a.path)" loading="lazy" decoding="async" alt="" @error="broken[a.n] = true" />
+            <img v-if="isImg(a)" v-lazy-src="rawUrl(a.path)" class="pic" loading="lazy" decoding="async" alt="" @error="broken[a.n] = true" />
             <span v-else class="atxt">
               <span class="ameta ellipsis">{{ attMeta(a) }}</span>
               <span class="aline">
@@ -136,7 +137,7 @@ async function copyMarkdown(text, i) {
         </div>
         <div v-if="userText.trim()" class="pre">{{ userText }}</div>
         <div v-if="images.length" class="imgs">
-          <img v-for="(im, i) in images" :key="i" :src="imageSrc(im)" loading="lazy" decoding="async" />
+          <img v-for="(im, i) in images" :key="i" v-lazy-src="imageSrc(im)" loading="lazy" decoding="async" />
         </div>
       </div>
       <div v-if="(m._entryId && !editing && !S.detached) || (!editing && time)" class="user-actions" :class="{ versions: node?.versions.length > 1 }" aria-label="用户消息操作">
