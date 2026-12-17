@@ -5,7 +5,7 @@ import { computed, ref, watch, onUnmounted, nextTick } from 'vue';
 import { S } from '../store.js';
 import { textOf, splitAttachments } from '../util.js';
 
-const props = defineProps({ scroller: Object });
+const props = defineProps({ scroller: Object, ensureVisible: Function });
 const emit = defineEmits(['jump']);
 
 const PREVIEW = 300; // 列表里最多放这么多字（再多也只显示两行，没必要塞进 DOM）
@@ -42,12 +42,13 @@ function update() {
   const sc = props.scroller;
   if (!sc) return;
   const line = sc.getBoundingClientRect().top + sc.clientHeight * 0.3;
+  const list = sc.querySelectorAll('.msg[data-role="user"]');
   let cur = null;
-  for (const el of sc.querySelectorAll('.msg[data-role="user"]')) {
+  for (const el of list) {
     if (el.getBoundingClientRect().top > line) break;
     cur = el.dataset.msg;
   }
-  active.value = cur ?? items.value[0]?.k ?? null;
+  active.value = cur ?? list[0]?.dataset.msg ?? items.value[0]?.k ?? null;
 }
 const schedule = () => raf || (raf = requestAnimationFrame(update));
 watch(
@@ -59,17 +60,14 @@ watch(
   },
   { immediate: true },
 );
-watch(n, () => nextTick(schedule));
+watch(() => [S.messages, n.value], () => nextTick(schedule));
 onUnmounted(() => {
   props.scroller?.removeEventListener('scroll', schedule);
   cancelAnimationFrame(raf);
 });
 
 // ---------- 跳转 ----------
-function jump(k) {
-  const sc = props.scroller;
-  const el = sc?.querySelector(`.msg[data-msg="${CSS.escape(k)}"]`)?.closest('.mw');
-  if (!el) return;
+function scrollToEl(sc, el) {
   emit('jump'); // 让对话别再“贴着底部”，不然内容一变高又被拽回底部
   const target = () => el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 12;
   // 离得远的：先瞬移到目标附近，再平滑滚最后一小段（又快又有方向感）。
@@ -85,6 +83,17 @@ function jump(k) {
   el.classList.add('flash');
   clearTimeout(el._flashT);
   el._flashT = setTimeout(() => el.classList.remove('flash'), 1600);
+}
+async function jump(k) {
+  const sc = props.scroller;
+  if (!sc) return;
+  let el = sc.querySelector(`.msg[data-msg="${CSS.escape(k)}"]`)?.closest('.mw');
+  if (!el && props.ensureVisible) {
+    await props.ensureVisible(k);
+    el = sc.querySelector(`.msg[data-msg="${CSS.escape(k)}"]`)?.closest('.mw');
+  }
+  if (!el) return;
+  scrollToEl(sc, el);
 }
 
 // 列表打开时，把当前那条滚进可视范围

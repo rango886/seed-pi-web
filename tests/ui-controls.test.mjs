@@ -72,7 +72,7 @@ test('composer drops the context ring for a pi-style bottom status bar; usage st
     '../store.js': { ...actions, S, BUILTINS: [], ORIGIN_LABEL: {}, openTerminal() {}, hasStatus: vue.computed(() => !!S.stats), contextUsage: vue.computed(() => S.stats?.contextUsage), otherAgents: vue.ref(0), viewer: vue.ref(false) },
     '../settings.js': { UI: {}, view: vue.reactive({ menu: null }), openMenu() {}, togglePanel() {} },
     '../api.js': { http: {}, rawUrl() {} },
-    '../util.js': { fmtTokens: String, levelName: String, joinPath() {}, fmtSize: String },
+    '../util.js': { fmtTokens: String, levelName: String, joinPath() {}, fmtSize: String, imageSrc: () => '' },
   } });
   assert.equal(s.ctxPct.value, null, 'unknown usage is not zero');
   assert.equal(s.usageRows.value[0].text, '暂无可用用量数据');
@@ -121,7 +121,7 @@ test('composer top edge resizes upward, clamps and resets without persisting hei
     '../store.js': { ...actions, S, BUILTINS: [], ORIGIN_LABEL: {}, openTerminal() {}, hasStatus: vue.ref(false), contextUsage: vue.ref(null), otherAgents: vue.ref(0), viewer: vue.ref(false) },
     '../settings.js': { UI: {}, view: vue.reactive({ menu: null }), openMenu() {}, togglePanel() {} },
     '../api.js': { http: {}, rawUrl() {} },
-    '../util.js': { fmtTokens: String, levelName: String, joinPath() {}, fmtSize: String },
+    '../util.js': { fmtTokens: String, levelName: String, joinPath() {}, fmtSize: String, imageSrc: () => '' },
   } });
   const ta = { style: {}, scrollHeight: 80, offsetHeight: 220, getBoundingClientRect: () => ({ height: parseFloat(ta.style.height) || 220 }) };
   s.ta.value = ta;

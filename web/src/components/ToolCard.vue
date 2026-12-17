@@ -87,7 +87,7 @@ function openPath() {
       <pre v-else-if="argText" class="blk-body out args">{{ argText }}</pre>
       <pre v-if="resultText" class="blk-body out" :class="{ errout: status === 'error' }">{{ resultText }}</pre>
       <div v-if="resultImages.length" class="imgs">
-        <img v-for="(im, i) in resultImages" :key="i" :src="imageSrc(im)" alt="工具返回的图片" />
+        <img v-for="(im, i) in resultImages" :key="i" :src="imageSrc(im)" loading="lazy" decoding="async" alt="工具返回的图片" />
       </div>
     </div>
   </div>

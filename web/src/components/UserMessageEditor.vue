@@ -2,6 +2,7 @@
 import { ref, onMounted, nextTick } from 'vue';
 import { S, sendEdit, cancelEdit, uploadEditFiles, branchDisabled } from '../store.js';
 import { rawUrl } from '../api.js';
+import { imageSrc } from '../util.js';
 
 const input = ref(null);
 const files = ref(null);
@@ -30,7 +31,7 @@ function drop(e) {
         <button type="button" :disabled="S.branchBusy" :aria-label="`移除 ${a.name}`" @click="S.edit.attachments.splice(i, 1)">×</button>
       </div>
       <div v-for="(im, i) in S.edit.images" :key="i" class="edit-att">
-        <img :src="`data:${im.mimeType};base64,${im.data}`" alt="原消息图片" />
+        <img :src="imageSrc(im)" alt="原消息图片" />
         <button type="button" :disabled="S.branchBusy" aria-label="移除图片" @click="S.edit.images.splice(i, 1)">×</button>
       </div>
     </div>

@@ -136,9 +136,7 @@ export function setAssetBase(dir) {
   const v = dir || '';
   if (v === assetBase) return;
   assetBase = v;
-  // 缓存的 HTML 里已经有解析好的图片地址了，目录一换就得全部作废
-  mdCache.clear();
-  mdFinal.clear();
+  // 缓存键已包含 base，切目录切换会话时不清空缓存，来回切能直接命中
   mdEpoch.value++;
 }
 
@@ -296,7 +294,7 @@ renderer.image = ({ href, title, text }) => {
   if (kind) return mediaHtml(kind, href, text || title);
   const src = escapeHtml(assetUrl(href, parseBase));
   const alt = escapeHtml(text || '');
-  return `<img src="${src}" alt="${alt}"${title ? ` title="${escapeHtml(title)}"` : ''}>`;
+  return `<img src="${src}" alt="${alt}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" decoding="async">`;
 };
 // GFM 默认同时认单波浪 `~...~`（中文里 `10~20 和 30~40` 会误划掉），
 // 且对内侧紧挨标点/符号的 `~~` 要求外侧有空白或标点（中文无空格时 `中文~~（删除）~~中文`、`中文~~`code`~~中文` 会漏判）。
@@ -368,7 +366,10 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, ev) => {
 // （控件由 media.js 自绘，这里不管 controls）
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   const t = node.nodeName.toLowerCase();
-  if (t === 'video' || t === 'audio') {
+  if (t === 'img') {
+    if (!node.getAttribute('loading')) node.setAttribute('loading', 'lazy');
+    if (!node.getAttribute('decoding')) node.setAttribute('decoding', 'async');
+  } else if (t === 'video' || t === 'audio') {
     node.setAttribute('preload', parseLive ? 'none' : node.getAttribute('preload') || 'metadata');
     node.removeAttribute('autoplay');
     node.removeAttribute('data-native'); // 这是给网页自己用的开关，模型写的不算
@@ -473,8 +474,16 @@ const mdCache = new Map(); // 源文本 → sanitize 过的 HTML（占位符还�
 const mdFinal = new Map(); // 源文本 + 字体签名 → 图都就绪的最终 HTML
 const diagramCache = new Map(); // mermaid 源码 → { svg }（画好的）或 { error }（画不出来的原因）
 const diagramPending = new Set();
-const MAX_CACHE = 600;
+const MAX_CACHE = 2400;
+const capGet = (map, k) => {
+  if (!map.has(k)) return undefined;
+  const v = map.get(k);
+  map.delete(k);
+  map.set(k, v);
+  return v;
+};
 const capSet = (map, k, v) => {
+  map.delete(k);
   map.set(k, v);
   if (map.size > MAX_CACHE) map.delete(map.keys().next().value);
 };
@@ -681,9 +690,9 @@ export function renderMarkdown(src, base = assetBase, { live = false } = {}) {
   const hasDiagram = /\bmermaid\b/i.test(src);
   // 目录也算进 key：同一段 markdown 在别的目录里图片指向的文件不一样
   const key = `${base}\u0000${hasDiagram ? currentFontSig() + '\u0000' : ''}${src}`;
-  const done = mdFinal.get(key);
+  const done = capGet(mdFinal, key);
   if (done !== undefined) return done;
-  let html = mdCache.get(key);
+  let html = capGet(mdCache, key);
   if (html === undefined) {
     parseBase = base;
     parseLive = live;

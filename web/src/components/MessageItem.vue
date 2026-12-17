@@ -123,7 +123,7 @@ async function copyMarkdown(text, i) {
             @mouseenter="showTip($event, a)"
             @mouseleave="tip = null"
           >
-            <img v-if="isImg(a)" class="pic" :src="rawUrl(a.path)" alt="" @error="broken[a.n] = true" />
+            <img v-if="isImg(a)" class="pic" :src="rawUrl(a.path)" loading="lazy" decoding="async" alt="" @error="broken[a.n] = true" />
             <span v-else class="atxt">
               <span class="ameta ellipsis">{{ attMeta(a) }}</span>
               <span class="aline">
@@ -136,7 +136,7 @@ async function copyMarkdown(text, i) {
         </div>
         <div v-if="userText.trim()" class="pre">{{ userText }}</div>
         <div v-if="images.length" class="imgs">
-          <img v-for="(im, i) in images" :key="i" :src="imageSrc(im)" />
+          <img v-for="(im, i) in images" :key="i" :src="imageSrc(im)" loading="lazy" decoding="async" />
         </div>
       </div>
       <div v-if="(m._entryId && !editing && !S.detached) || (!editing && time)" class="user-actions" :class="{ versions: node?.versions.length > 1 }" aria-label="用户消息操作">

@@ -11,7 +11,7 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { PiAgent } from './pi-agent.js';
 import { modelModules, readModelCatalog } from './models.js';
-import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, agentDir } from './sessions.js';
+import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, invalidateSnapshot, agentDir } from './sessions.js';
 import { createTempDir, cleanupTempDirs, listHas } from './temp-dirs.js';
 import { createFavorites, registerFavorites } from './favorites.js';
 import { createPrefs, registerPrefs } from './prefs.js';
@@ -21,7 +21,7 @@ import { registerDownloads } from './downloads.js';
 import { archiveKey, createSessionArchive, registerSessionArchive, registerSessionStar } from './session-archive.js';
 import { APP, HOME_DIR, STATE_FILE, readState } from './config.js';
 import { isLocalRequest, readClipboardFiles, resolveUploadDir, saveUpload, listProjectFiles, warmClipboard } from './attachments.js';
-import { blobReplacer, getBlob } from './blobs.js';
+import { externalizeBlobs, readBlob, resolveBlobImages, isValidImage } from './blobs.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8787);
@@ -57,7 +57,7 @@ const OWNER_GRACE_MS = 10_000; // 操作者断线后，过这么久才放开操�
 const UNSAVED_IDLE_MS = 2 * 60_000; // 一句话都没说的新会话，早点关掉
 const DIALOG_METHODS = new Set(['select', 'confirm', 'input', 'editor']);
 
-const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg, blobReplacer));
+const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(externalizeBlobs(msg)));
 const agentList = () => [...agents.values()].map((a) => a.info());
 const broadcastAgents = () => clients.forEach((c) => send(c, { t: 'agents', list: agentList() }));
 const watchers = (a) => [...clients].filter((c) => c.agentId === a.id);
@@ -420,6 +420,7 @@ app.delete(
         return a.stop();
       }));
       await fsp.unlink(file);
+      invalidateSnapshot(file);
       await Promise.all([sessionArchive.set(file, false), sessionStars.set(file, false)]);
       for (const c of clients) {
         if (active.some((a) => a.id === c.agentId)) c.agentId = null;
@@ -598,13 +599,13 @@ app.get('/api/fs/raw', (req, res) => {
   res.sendFile(file, { dotfiles: 'allow' }, (err) => err && !res.headersSent && res.status(404).end());
 });
 
-// 工具返回的大图（见 blobs.js）：编号就是内容的 sha1，内容不会变，浏览器可以一直缓存
-app.get('/api/blob/:id', (req, res) => {
-  const b = getBlob(req.params.id);
+// 大图（见 blobs.js）：编号对应内容或会话文件固定字节区间，内容不会变，浏览器可以一直缓存
+app.get('/api/blob/:id', wrap(async (req, res) => {
+  const b = await readBlob(req.params.id);
   if (!b) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
-  res.type(b.mimeType || 'application/octet-stream').send(Buffer.from(b.data, 'base64'));
-});
+  res.type(b.mimeType || 'application/octet-stream').send(b.buffer);
+}));
 
 // 代下载：网页里的链接右键“下载”，跨域地址浏览器不让直接存成文件，由后端取回来再以附件形式转给浏览器
 function downloadName(r, u) {
@@ -730,6 +731,7 @@ server.on('upgrade', (req, socket, head) => {
 wss.on('connection', (ws, req) => {
   ws.agentId = null;
   ws.attachBuf = null;
+  ws.navSeq = 0;
   // 每个浏览器标签页一个 id（存在 sessionStorage，刷新不变），用来认“谁是操作者”
   ws.cid = new URL(req.url, 'http://x').searchParams.get('cid') || `c${Math.random().toString(36).slice(2)}`;
   ws.terms = new Set();
@@ -746,8 +748,9 @@ wss.on('connection', (ws, req) => {
     if (!claim(a, ws)) throw new Error('其他窗口正在使用这个会话，点「接管」以后才能操作');
   };
 
-  /** 打开的结果：有进程就连上；只看（lazy / detached）就不再看原来的进程 */
-  const present = (r, ctx) => {
+  /** 打开的结果：有进程就连上；只看（lazy / detached）就不再看原来的进程。已被更新的切换覆盖时直接忽略 */
+  const present = (r, ctx, seq) => {
+    if (seq != null && ws.navSeq !== seq) return { stale: true };
     if (r instanceof PiAgent) return attachWs(ws, r, ctx);
     leave(ws);
     return r;
@@ -756,19 +759,25 @@ wss.on('connection', (ws, req) => {
   const handlers = {
     // 打开某个目录（上次用的会话 > 这个目录里已有的进程 > 新会话）
     async attach({ cwd, sessionFile }, ctx) {
-      return present(await openDir(path.resolve(cwd), sessionFile), ctx);
+      const seq = ++ws.navSeq;
+      return present(await openDir(path.resolve(cwd), sessionFile), ctx, seq);
     },
     // 没有进程的会话只读文件；目录不存在的只读显示（detached）
     async open_session({ file }, ctx) {
-      return present(await openSession(file), ctx);
+      const seq = ++ws.navSeq;
+      return present(await openSession(file), ctx, seq);
     },
     // 新会话：先不起进程，原来的会话不受影响
     async create_session({ cwd }, ctx) {
-      return present(await createSession(path.resolve(cwd), ws), ctx);
+      const seq = ++ws.navSeq;
+      return present(await createSession(path.resolve(cwd), ws), ctx, seq);
     },
     // “只看”的会话要真正用了（发消息、换模型、开始打字……）：起进程并连上
     async ensure_agent({ cwd, file }, ctx) {
-      return attachWs(ws, await ensureAgent(path.resolve(cwd), file || null), ctx);
+      const seq = ++ws.navSeq;
+      const a = await ensureAgent(path.resolve(cwd), file || null);
+      if (ws.navSeq !== seq) return { stale: true };
+      return attachWs(ws, a, ctx);
     },
     // 前端已经切走了（比如进程还没起好就点了别的会话）：不再看这个进程
     async leave({ agentId }) {
@@ -795,8 +804,9 @@ wss.on('connection', (ws, req) => {
         if (a.running) throw new Error('pi 正在运行，先停止或等它结束');
         if (cmd.type === 'web_edit') {
           if (typeof cmd.message !== 'string' || (!cmd.message.trim() && !cmd.images?.length)) throw new Error('消息不能为空');
-          if (cmd.images !== undefined && (!Array.isArray(cmd.images) || cmd.images.some((im) => im?.type !== 'image' || typeof im.data !== 'string' || typeof im.mimeType !== 'string'))) throw new Error('图片格式无效');
+          if (cmd.images !== undefined && (!Array.isArray(cmd.images) || cmd.images.some((im) => !isValidImage(im)))) throw new Error('图片格式无效');
         }
+        const resolvedImages = cmd.type === 'web_edit' && cmd.images?.length ? await resolveBlobImages(cmd.images) : cmd.images;
         a.conversationBusy = true;
         let moved;
         const publish = async () => {
@@ -811,7 +821,7 @@ wss.on('connection', (ws, req) => {
           await publish();
           if (cmd.type === 'web_edit') {
             if (a.owner !== ws.cid || ws.agentId !== a.id) throw new Error('操作权或当前会话已经改变，已取消重发');
-            const accepted = await a.request({ type: 'prompt', message: cmd.message, ...(cmd.images?.length ? { images: cmd.images } : {}) });
+            const accepted = await a.request({ type: 'prompt', message: cmd.message, ...(resolvedImages?.length ? { images: resolvedImages } : {}) });
             if (!accepted.success) throw new Error(accepted.error || '重新发送失败');
           }
           return { success: true, data: moved };
@@ -830,8 +840,12 @@ wss.on('connection', (ws, req) => {
       // Manual shell/compaction/session replacement must not overlap a branch move.
       const exclusive = ['bash', 'compact', 'fork', 'clone', 'new_session', 'switch_session'].includes(cmd.type);
       if (exclusive) a.conversationBusy = true;
+      let outCmd = cmd;
+      if (cmd.type === 'prompt' && Array.isArray(cmd.images) && cmd.images.some((im) => im?.blob && !im.data)) {
+        outCmd = { ...cmd, images: await resolveBlobImages(cmd.images) };
+      }
       let res;
-      try { res = await a.request(cmd); }
+      try { res = await a.request(outCmd); }
       finally { if (exclusive) a.conversationBusy = false; }
       if (cmd.type === 'get_available_models' && res.success && res.data?.models) {
         const { getSupportedThinkingLevels } = await modelModules;

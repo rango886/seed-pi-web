@@ -1,5 +1,5 @@
 // 全局状态 + 所有动作。组件只负责显示，逻辑都在这里，方便看懂。
-import { reactive, computed, watch, nextTick } from 'vue';
+import { reactive, computed, watch, nextTick, markRaw } from 'vue';
 import { connect, call, fire, http, rawUrl, upload, CID } from './api.js';
 import { stripAnsi, joinPath, normPath, isAbsPath, attachKind, baseName, buildAttachmentBlock, splitAttachments, stripAttachments, setAssetBase, levelName, textOf, imagesOf } from './util.js';
 import { view, UI } from './settings.js';
@@ -411,14 +411,15 @@ async function attachResult({ agent, uiPending, uiState, messages, live }, { kee
   S.queue = { steering: [], followUp: [] };
   S.bashLive = null;
   S.running = !!agent.running;
+  const cwdChanged = normPath(S.cwd) !== normPath(agent.cwd);
   setCwd(agent.cwd);
   if (!(keep && !live?.length && sameMessages(messages))) setMessages(messages);
   // 补放进行中的事件：和一直开着这个窗口的效果一样
   for (const rec of live || []) onRec(rec);
   flushDeltas();
-  await Promise.all([loadCommands(), loadConversation()]);
-  await Promise.all([loadState(), loadStats()]);
-  loadSessions();
+  await Promise.all([loadCommands(), loadConversation(), loadState()]);
+  await loadStats();
+  if (!S.sessions.length || (cwdChanged && S.sessionMode === 'dir')) loadSessions();
 }
 
 /** pi 给的消息和现在显示的是不是同一份（条数、角色、时间都对得上） */
@@ -466,6 +467,8 @@ function openLazy({ cwd, file, messages, state, stats, models, conversation }, {
   S.bashLive = null;
   S.running = false;
   if (S.state) S.state.isStreaming = false;
+  const cwdChanged = normPath(S.cwd) !== normPath(cwd);
+  setCwd(cwd);
   if (!keep) {
     S.state = state || null;
     const cached = file ? readJson(CTX_KEY, {})[normPath(file)] : null;
@@ -478,9 +481,8 @@ function openLazy({ cwd, file, messages, state, stats, models, conversation }, {
     updateThinkingLevels();
     setMessages(messages);
   }
-  setCwd(cwd);
   syncTitle();
-  loadSessions();
+  if (!S.sessions.length || (cwdChanged && S.sessionMode === 'dir')) loadSessions();
 }
 
 /**
@@ -498,9 +500,10 @@ export function ensureAgent() {
   S.starting = true;
   ensuring = (async () => {
     const res = await call('ensure_agent', { cwd: lz.cwd, file: lz.file });
+    if (res?.stale) return;
     // 等进程的时候已经切到别的会话了：这个进程先不看了（没人用会被自动回收）
     if (S.lazy !== lz) {
-      call('leave', { agentId: res.agent.id }).catch(() => {});
+      if (res?.agent?.id) call('leave', { agentId: res.agent.id }).catch(() => {});
       return;
     }
     // 未启动时选择的配置先应用到进程，再读取最终状态、发送消息。
@@ -528,22 +531,28 @@ export function ensureAgent() {
   return ensuring;
 }
 
+let switchSeq = 0;
+
 /** 后端打开会话 / 目录的回复：可能是连上了进程，也可能只看（lazy）、目录不在了（detached） */
-async function present(res) {
-  if (res?.lazy) return openLazy(res.lazy);
-  if (res?.detached) return openDetached(res.detached);
+async function present(res, seq) {
+  if (!res || res.stale || (seq != null && seq !== switchSeq)) return false;
+  if (res.lazy) return openLazy(res.lazy), true;
+  if (res.detached) return openDetached(res.detached), true;
   await attachResult(res);
+  return true;
 }
 
 async function openDirRaw(cwd, force = false, sessionFile) {
   if (!force && (S.lazy || (S.agent?.alive && !S.agentExited)) && normPath(S.agent?.cwd || '') === normPath(cwd)) return;
+  const seq = ++switchSeq;
   // sessionFile：undefined = 用这个目录上次的会话；null = 不指定，由后端挑
-  await present(await call('attach', { cwd, sessionFile: sessionFile === undefined ? lastSessionOf(cwd) : sessionFile }));
+  await present(await call('attach', { cwd, sessionFile: sessionFile === undefined ? lastSessionOf(cwd) : sessionFile }), seq);
 }
 export const openDir = guard(openDirRaw);
 
 async function openSessionRaw(file) {
-  await present(await call('open_session', { file }));
+  const seq = ++switchSeq;
+  await present(await call('open_session', { file }), seq);
 }
 export const openSession = guard(openSessionRaw);
 
@@ -626,6 +635,15 @@ export async function reload() {
 }
 
 // ---------------- 读取状态 ----------------
+/** 历史消息的 content / usage 不会再被流式修改，跳过深层响应式代理，减少大会话切换时的内存和 CPU 开销 */
+function rawMessage(m, k) {
+  if (m.stopReason === 'pending') return { ...m, _k: k };
+  const next = { ...m, _k: k };
+  if (next.content && typeof next.content === 'object') next.content = markRaw(next.content);
+  if (next.usage && typeof next.usage === 'object') next.usage = markRaw(next.usage);
+  return next;
+}
+
 /** 把 pi 的 message 数组变成界面要的 S.messages + S.tools */
 function setMessages(list) {
   const tools = {};
@@ -634,10 +652,10 @@ function setMessages(list) {
   for (const m of list || []) {
     if (m.role === 'system') continue;
     if (m.role === 'toolResult') {
-      tools[m.toolCallId] = { status: m.isError ? 'error' : 'done', result: m };
+      tools[m.toolCallId] = markRaw({ status: m.isError ? 'error' : 'done', result: markRaw(m) });
       continue;
     }
-    out.push({ ...m, _k: keys.get(m._entryId) ?? ++keySeq });
+    out.push(rawMessage(m, keys.get(m._entryId) ?? ++keySeq));
   }
   S.tools = tools;
   S.messages = out;
@@ -1701,7 +1719,8 @@ export function openDirPicker(mode = 'switch') {
 
 /** 在指定目录里开始一个新会话（当前标签页）。原来的会话在后台接着跑。 */
 async function newSessionRaw(cwd) {
-  await present(await call('create_session', { cwd: cwd || S.cwd }));
+  const seq = ++switchSeq;
+  if (!(await present(await call('create_session', { cwd: cwd || S.cwd }), seq))) return;
   S.composer.text = '';
   S.composer.images = [];
   S.edit = null;

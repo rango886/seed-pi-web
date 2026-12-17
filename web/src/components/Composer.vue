@@ -3,7 +3,7 @@ import { ref, toRef, computed, watch, nextTick, onMounted, onUnmounted } from 'v
 import { S, submit, stop, allCommands, BUILTINS, toast, setThinking, setDefaultThinking, compact, showSessionInfo, contextUsage, otherAgents, viewer, takeOver, openFile, attachPaths, uploadFiles, pasteFiles, removeAttachment, clearAttachments, moveAttachment, ORIGIN_LABEL } from '../store.js';
 import { UI, view, openMenu } from '../settings.js';
 import { http, rawUrl } from '../api.js';
-import { fmtTokens, levelName, joinPath, fmtSize } from '../util.js';
+import { fmtTokens, levelName, joinPath, fmtSize, imageSrc } from '../util.js';
 import ModelMenu from './ModelMenu.vue';
 import AttTooltip from './AttTooltip.vue';
 import Icon from './Icon.vue';
@@ -615,7 +615,7 @@ async function onTakeOver() {
 
       <div v-if="S.composer.images.length" class="atts">
         <div v-for="(im, i) in S.composer.images" :key="i" class="att img">
-          <img class="pic" :src="`data:${im.mimeType};base64,${im.data}`" alt="原消息图片" />
+          <img class="pic" :src="imageSrc(im)" alt="原消息图片" />
           <button class="x" title="移除图片" @click="S.composer.images.splice(i, 1)"><Icon name="close" :size="11" /></button>
         </div>
       </div>

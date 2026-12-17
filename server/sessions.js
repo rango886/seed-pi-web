@@ -12,6 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { branchOf, conversationOf, selectionOf, usageOf } from './conversation.js';
 import { estimateContext } from './context-usage.js';
+import { MIN_SIZE as BLOB_MIN_SIZE, externalizeMessage, registerFileBlob, setFileBlobMime } from './blobs.js';
 
 export function agentDir() {
   return process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent');
@@ -242,6 +243,111 @@ export const samePath = (a, b) => {
   return process.platform === 'win32' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
 };
 
+// ---------- 快照解析加速：大图片在 Buffer 阶段就替换成文件偏移 blob，避免把几十 MB base64 喂给 JSON.parse ----------
+const IMAGE_MARKER = Buffer.from('"image"');
+const DATA_KEY = Buffer.from('"data"');
+const isWs = (b) => b === 32 || b === 9 || b === 13 || b === 10;
+const isBase64Byte = (b) =>
+  (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b === 43 || b === 47 || b === 61 || b === 45 || b === 95;
+
+function parseSnapshotLine(lineBuf, lineStartOffset, file) {
+  let start = 0;
+  let end = lineBuf.length;
+  while (start < end && isWs(lineBuf[start])) start++;
+  while (end > start && isWs(lineBuf[end - 1])) end--;
+  if (end <= start) return null;
+
+  // 普通文本/代码行直接 JSON.parse；只有可能含大图的长行才扫描 base64 区间
+  if (lineBuf.length >= BLOB_MIN_SIZE * 2 && lineBuf.includes(IMAGE_MARKER)) {
+    const spliced = [];
+    const chunks = [];
+    let outPos = 0;
+    let cursor = start;
+    while (cursor < end) {
+      const pos = lineBuf.indexOf(DATA_KEY, cursor);
+      if (pos < 0 || pos >= end) break;
+      cursor = pos + DATA_KEY.length;
+      // 键名前面（跳过空白）必须是 '{' 或 ','，确保不是字符串字面量内部
+      let prev = pos - 1;
+      while (prev >= start && isWs(lineBuf[prev])) prev--;
+      if (prev < start || (lineBuf[prev] !== 123 && lineBuf[prev] !== 44)) continue;
+      let p = cursor;
+      while (p < end && isWs(lineBuf[p])) p++;
+      if (p >= end || lineBuf[p] !== 58) continue; // ':'
+      p++;
+      while (p < end && isWs(lineBuf[p])) p++;
+      if (p >= end || lineBuf[p] !== 34) continue; // '"'
+      const valStart = p + 1;
+      const valEnd = lineBuf.indexOf(34, valStart);
+      if (valEnd < 0 || valEnd >= end) break;
+      const len = valEnd - valStart;
+      if (len < BLOB_MIN_SIZE) {
+        cursor = valEnd + 1;
+        continue;
+      }
+      // base64 绝不含反斜杠或非 base64 字符；碰到任意异常字符就跳过，绝不误伤普通文本
+      let ok = true;
+      for (let j = valStart; j < valEnd; j++) {
+        if (!isBase64Byte(lineBuf[j])) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) {
+        cursor = valEnd + 1;
+        continue;
+      }
+      const id = registerFileBlob({ file, start: lineStartOffset + valStart, length: len });
+      spliced.push(id);
+      chunks.push(lineBuf.subarray(outPos, pos), Buffer.from(`"blob":"${id}"`));
+      outPos = valEnd + 1;
+      cursor = valEnd + 1;
+    }
+
+    if (spliced.length) {
+      chunks.push(lineBuf.subarray(outPos));
+      try {
+        const e = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const content = e?.type === 'message' ? e.message?.content : e?.type === 'custom_message' ? e.content : null;
+        const found = new Set();
+        if (Array.isArray(content)) {
+          for (const b of content) {
+            if (b?.type === 'image' && typeof b.blob === 'string') {
+              found.add(b.blob);
+              setFileBlobMime(b.blob, b.mimeType || '');
+            }
+          }
+        }
+        // 确认每个被替换的区间都确实落在图片块里，否则退回完整解析
+        if (spliced.every((id) => found.has(id))) return e;
+      } catch {}
+    }
+  }
+
+  let e;
+  try {
+    e = JSON.parse(lineBuf.subarray(start, end).toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (e?.type === 'message' && e.message) e.message = externalizeMessage(e.message);
+  else if (e?.type === 'custom_message' && Array.isArray(e.content)) {
+    const ext = externalizeMessage({ content: e.content });
+    if (ext.content !== e.content) e.content = ext.content;
+  }
+  return e;
+}
+
+const SNAP_CACHE_MAX = 24;
+const snapCache = new Map(); // file -> { size, mtimeMs, snap }
+const snapInflight = new Map();
+
+const cloneSnapView = (snap) => ({ ...snap, state: { ...snap.state } });
+
+export function invalidateSnapshot(file) {
+  if (file) snapCache.delete(file);
+}
+
 /** 读会话文件里的消息（目录已消失时，网页只能只读展示） */
 /**
  * 不起 pi 进程，直接从会话文件里读出“打开这个会话时 pi 会给的东西”：
@@ -250,58 +356,120 @@ export const samePath = (a, b) => {
  * 分支上有压缩的话，压缩之前只留 firstKeptEntryId 开始的那些
  */
 export async function readSessionSnapshot(file) {
-  const raw = await fs.readFile(file, 'utf8');
-  let head = null;
-  const entries = [];
-  for (const line of raw.split('\n')) {
-    if (!line.trim()) continue;
-    let e;
+  let st;
+  try {
+    st = await fs.stat(file);
+  } catch (e) {
+    snapCache.delete(file);
+    throw e;
+  }
+  const hit = snapCache.get(file);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) {
+    snapCache.delete(file);
+    snapCache.set(file, hit);
+    return cloneSnapView(hit.snap);
+  }
+
+  const inflightKey = `${file}|${st.size}|${st.mtimeMs}`;
+  if (snapInflight.has(inflightKey)) return cloneSnapView(await snapInflight.get(inflightKey));
+
+  const p = (async () => {
+    let head = null;
+    const entries = [];
+    const fh = await fs.open(file, 'r');
     try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
+      let pos = 0;
+      let parts = [];
+      let lineStart = 0;
+      const buf = Buffer.alloc(CHUNK);
+      while (pos < st.size) {
+        const { bytesRead } = await fh.read(buf, 0, Math.min(CHUNK, st.size - pos), pos);
+        if (!bytesRead) break;
+        const chunk = buf.subarray(0, bytesRead);
+        let start = 0;
+        let nl;
+        while ((nl = chunk.indexOf(10, start)) !== -1) {
+          const piece = chunk.subarray(start, nl);
+          let line;
+          let offset;
+          if (parts.length) {
+            line = Buffer.concat([...parts, piece]);
+            offset = lineStart;
+            parts = [];
+          } else {
+            line = piece;
+            offset = pos + start;
+          }
+          const e = parseSnapshotLine(line, offset, file);
+          if (e) {
+            if (e.type === 'session') head ??= e;
+            else if (e.id) entries.push(e);
+          }
+          start = nl + 1;
+        }
+        if (start < bytesRead) {
+          if (!parts.length) lineStart = pos + start;
+          parts.push(Buffer.from(chunk.subarray(start)));
+        }
+        pos += bytesRead;
+      }
+      if (parts.length) {
+        const e = parseSnapshotLine(Buffer.concat(parts), lineStart, file);
+        if (e) {
+          if (e.type === 'session') head ??= e;
+          else if (e.id) entries.push(e);
+        }
+      }
+    } finally {
+      await fh.close();
     }
-    if (e.type === 'session') head ??= e;
-    else if (e.id) entries.push(e);
-  }
-  const branch = branchOf(entries);
-  const { model, thinkingLevel } = selectionOf(branch);
-  const conversation = conversationOf(entries);
 
-  // 压缩：只留最后一次压缩的摘要 + firstKeptEntryId 起保留下来的 + 压缩之后的
-  let picked = branch;
-  const ci = branch.findLastIndex((e) => e.type === 'compaction');
-  if (ci >= 0) {
-    const c = branch[ci];
-    const keepFrom = branch.findIndex((e) => e.id === c.firstKeptEntryId);
-    const kept = keepFrom >= 0 && keepFrom < ci ? branch.slice(keepFrom, ci).filter((e) => !(e.type === 'message' && e.message?.role === 'system')) : [];
-    picked = [c, ...kept, ...branch.slice(ci + 1)];
-  }
-  const ts = (t) => new Date(t).getTime();
-  const messages = [];
-  for (const e of picked) {
-    if (e.type === 'message' && e.message) {
-      const m = e.message;
-      messages.push({ ...m, ...(m.content == null && m.role !== 'system' ? { content: [] } : {}), _entryId: e.id });
-    } else if (e.type === 'custom_message') {
-      messages.push({ role: 'custom', customType: e.customType, content: e.content ?? [], display: e.display, details: e.details, timestamp: ts(e.timestamp) });
-    } else if (e.type === 'branch_summary' && e.summary) {
-      messages.push({ role: 'branchSummary', summary: e.summary, fromId: e.fromId, timestamp: ts(e.timestamp) });
-    } else if (e.type === 'compaction') {
-      messages.push({ role: 'compactionSummary', summary: e.summary, tokensBefore: e.tokensBefore, timestamp: ts(e.timestamp) });
+    const branch = branchOf(entries);
+    const { model, thinkingLevel } = selectionOf(branch);
+    const conversation = conversationOf(entries);
+
+    // 压缩：只留最后一次压缩的摘要 + firstKeptEntryId 起保留下来的 + 压缩之后的
+    let picked = branch;
+    const ci = branch.findLastIndex((e) => e.type === 'compaction');
+    if (ci >= 0) {
+      const c = branch[ci];
+      const keepFrom = branch.findIndex((e) => e.id === c.firstKeptEntryId);
+      const kept = keepFrom >= 0 && keepFrom < ci ? branch.slice(keepFrom, ci).filter((e) => !(e.type === 'message' && e.message?.role === 'system')) : [];
+      picked = [c, ...kept, ...branch.slice(ci + 1)];
     }
-  }
+    const ts = (t) => new Date(t).getTime();
+    const messages = [];
+    for (const e of picked) {
+      if (e.type === 'message' && e.message) {
+        const m = e.message;
+        messages.push({ ...m, ...(m.content == null && m.role !== 'system' ? { content: [] } : {}), _entryId: e.id });
+      } else if (e.type === 'custom_message') {
+        messages.push({ role: 'custom', customType: e.customType, content: e.content ?? [], display: e.display, details: e.details, timestamp: ts(e.timestamp) });
+      } else if (e.type === 'branch_summary' && e.summary) {
+        messages.push({ role: 'branchSummary', summary: e.summary, fromId: e.fromId, timestamp: ts(e.timestamp) });
+      } else if (e.type === 'compaction') {
+        messages.push({ role: 'compactionSummary', summary: e.summary, tokensBefore: e.tokensBefore, timestamp: ts(e.timestamp) });
+      }
+    }
 
-  // Actual spend includes every entry once, not the sum of leaf-path totals.
-  const totals = usageOf(entries);
-  const sessionName = entries.findLast((e) => e.type === 'session_info')?.name || null;
-  return {
-    cwd: head?.cwd || null,
-    messages,
-    state: { model, thinkingLevel, sessionName, sessionFile: file, sessionId: head?.id || null, isStreaming: false, isCompacting: false },
-    conversation,
-    stats: { sessionFile: file, sessionId: head?.id || null, ...totals, branchStats: conversation.branchStats, leafId: conversation.leafId, contextEstimate: estimateContext(branch) },
-  };
+    // Actual spend includes every entry once, not the sum of leaf-path totals.
+    const totals = usageOf(entries);
+    const sessionName = entries.findLast((e) => e.type === 'session_info')?.name || null;
+    const snap = {
+      cwd: head?.cwd || null,
+      messages,
+      state: { model, thinkingLevel, sessionName, sessionFile: file, sessionId: head?.id || null, isStreaming: false, isCompacting: false },
+      conversation,
+      stats: { sessionFile: file, sessionId: head?.id || null, ...totals, branchStats: conversation.branchStats, leafId: conversation.leafId, contextEstimate: estimateContext(branch) },
+    };
+    snapCache.delete(file);
+    snapCache.set(file, { size: st.size, mtimeMs: st.mtimeMs, snap });
+    if (snapCache.size > SNAP_CACHE_MAX) snapCache.delete(snapCache.keys().next().value);
+    return snap;
+  })().finally(() => snapInflight.delete(inflightKey));
+
+  snapInflight.set(inflightKey, p);
+  return cloneSnapView(await p);
 }
 
 /** 还没有会话文件的新会话：从 pi 的设置里猜启动时会用哪个模型（全局设置 < 项目里的 .pi/settings.json） */

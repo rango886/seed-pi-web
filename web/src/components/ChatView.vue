@@ -14,6 +14,13 @@ const inner = ref(null);
 const dockEl = ref(null);
 const dockH = ref(0); // 悬浮输入区的真实高度：对话内容底部要留出这么多，最后一条才不会被挡住
 const sbw = ref(0); // 滚动条占的宽度：输入框那栏也要让出同样宽度，两边才对得齐
+const INITIAL_TAIL = 40; // 长会话切进来先只挂载末尾这一段，往上滚再无感补齐前面的历史
+const LOAD_STEP = 40;
+const LOAD_THRESHOLD = 600;
+const renderStart = ref(Math.max(0, S.messages.length - INITIAL_TAIL));
+const startIndex = computed(() => Math.min(renderStart.value, S.messages.length));
+const visibleMessages = computed(() => (startIndex.value > 0 ? S.messages.slice(startIndex.value) : S.messages));
+let loadingMore = false;
 let stick = true;
 const away = ref(false); // 离底部比较远时显示回到底部按钮
 const shortcutsOpen = ref(false);
@@ -37,9 +44,39 @@ function syncAway() {
   away.value = gapOf() > 400;
 }
 function onScroll() {
+  const el = scroller.value;
   const gap = gapOf();
   stick = gap < 40;
   away.value = gap > 400;
+  if (el && renderStart.value > 0 && !loadingMore && el.scrollTop < LOAD_THRESHOLD) loadMore();
+}
+async function loadMore(step = LOAD_STEP) {
+  if (renderStart.value <= 0 || loadingMore) return;
+  const el = scroller.value;
+  if (!el) return;
+  loadingMore = true;
+  const messagesRef = S.messages;
+  const prevHeight = el.scrollHeight;
+  const prevTop = el.scrollTop;
+  renderStart.value = Math.max(0, renderStart.value - step);
+  await nextTick();
+  if (S.messages === messagesRef && scroller.value === el) {
+    const delta = el.scrollHeight - prevHeight;
+    if (delta > 0) el.scrollTop = prevTop + delta;
+    syncAway();
+  }
+  loadingMore = false;
+}
+function fillViewport() {
+  const el = scroller.value;
+  if (!el || renderStart.value <= 0 || loadingMore) return;
+  if (el.scrollHeight <= el.clientHeight + 120) loadMore();
+}
+async function ensureMessageKey(k) {
+  const idx = S.messages.findIndex((m) => String(m._k) === String(k));
+  if (idx < 0 || idx >= renderStart.value) return;
+  renderStart.value = Math.max(0, idx - 8);
+  await nextTick();
 }
 const jumpBottom = () => {
   stick = true;
@@ -56,6 +93,14 @@ function jumpTo(top) {
   const el = scroller.value;
   if (!el) return;
   stick = !top;
+  if (top && renderStart.value > 0) {
+    renderStart.value = 0;
+    nextTick(() => {
+      if (scroller.value && !stick) scroller.value.scrollTop = 0;
+      syncAway();
+    });
+    return;
+  }
   el.scrollTop = top ? 0 : el.scrollHeight;
 }
 function onKey(e) {
@@ -105,11 +150,19 @@ watch(
 watch(
   () => S.messages,
   () => {
+    loadingMore = false;
+    const tailStart = Math.max(0, S.messages.length - INITIAL_TAIL);
     const jump = S.branchJump;
     S.branchJump = null;
     if (jump) {
       const old = jump.fromId && scroller.value?.querySelector(`[data-entry="${CSS.escape(jump.fromId)}"]`);
       const offset = old ? old.getBoundingClientRect().top - scroller.value.getBoundingClientRect().top : 12;
+      if (!jump.bottom && jump.toId) {
+        const idx = S.messages.findIndex((m) => m._entryId === jump.toId);
+        renderStart.value = idx >= 0 ? Math.min(tailStart, Math.max(0, idx - 8)) : tailStart;
+      } else {
+        renderStart.value = tailStart;
+      }
       stick = !!jump.bottom;
       nextTick(() => {
         if (jump.bottom) toBottom();
@@ -118,18 +171,29 @@ watch(
       });
       return;
     }
+    renderStart.value = tailStart;
     stick = true;
     away.value = false;
     nextTick(() => {
       toBottom();
       syncAway();
+      fillViewport();
     });
   },
 );
-function jumpEntry(id, offset = 12) {
+async function jumpEntry(id, offset = 12) {
   const sc = scroller.value;
-  const el = id && sc?.querySelector(`[data-entry="${CSS.escape(id)}"]`);
-  if (!sc || !el) return;
+  if (!sc || !id) return;
+  let el = sc.querySelector(`[data-entry="${CSS.escape(id)}"]`);
+  if (!el) {
+    const idx = S.messages.findIndex((m) => m._entryId === id);
+    if (idx >= 0 && idx < renderStart.value) {
+      renderStart.value = Math.max(0, idx - 8);
+      await nextTick();
+      el = sc.querySelector(`[data-entry="${CSS.escape(id)}"]`);
+    }
+  }
+  if (!el) return;
   stick = false;
   sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - offset;
   syncAway();
@@ -137,7 +201,7 @@ function jumpEntry(id, offset = 12) {
 
 // 点对话里的图片：全屏看大图，左右能翻这个会话里的所有图片（markdown 的图和用户发的图都算）
 function openImg(img) {
-  const all = [...(scroller.value?.querySelectorAll('.md img, .imgs img') || [])].filter((el) => el.complete && el.naturalWidth > 0);
+  const all = [...(scroller.value?.querySelectorAll('.md img, .imgs img') || [])].filter((el) => !el.complete || el.naturalWidth > 0);
   const i = all.indexOf(img);
   if (i < 0) return;
   openLightbox(
@@ -256,13 +320,19 @@ const shortcutGroups = computed(() => [
           </div>
         </div>
 
+        <div v-if="startIndex > 0" class="load-older">
+          <button type="button" class="load-older-btn" @click="loadMore()">
+            向上滚动或点击加载更早的消息（还有 {{ startIndex }} 条）
+          </button>
+        </div>
+
         <div
-          v-for="(m, i) in S.messages"
+          v-for="(m, i) in visibleMessages"
           :key="m._k"
           class="mw"
           :class="{
             // 连着好几个助手消息（一次回复里做了好几步工具）算同一条，中间不要留整段间距
-            tight: i > 0 && m.role === 'assistant' && S.messages[i - 1]?.role === 'assistant',
+            tight: startIndex + i > 0 && m.role === 'assistant' && S.messages[startIndex + i - 1]?.role === 'assistant',
           }"
         >
           <MessageItem :m="m" />
@@ -279,7 +349,7 @@ const shortcutGroups = computed(() => [
       </div>
     </div>
 
-    <ChatOutline v-if="!S.branchesOpen" :scroller="scroller" :style="{ '--sb': sbw + 'px' }" @jump="onOutlineJump" />
+    <ChatOutline v-if="!S.branchesOpen" :scroller="scroller" :ensure-visible="ensureMessageKey" :style="{ '--sb': sbw + 'px' }" @jump="onOutlineJump" />
 
     <div ref="dockEl" class="dock" :style="{ '--sb': sbw + 'px' }">
       <button v-show="away" class="tobottom" title="回到底部" @click="jumpBottom"><Icon name="down" :size="18" /></button>
@@ -346,6 +416,9 @@ kbd { font-family: var(--font-code); font-size: var(--fs-xs); color: var(--text-
 /* 消息必须始终参与真实布局。content-visibility 的估算高度会在滚动时改变滚动范围，
    与浏览器滚动锚定、自动跟随底部叠加后，长回复可能出现滚动回跳、无法继续下滚。 */
 /* 连续的助手消息：上一条的尾巴里本来就带着 24px 的段间距，这里退回去，只留消息内部那种 8px */
+.load-older { display: flex; justify-content: center; margin: 0 0 var(--sp4); overflow-anchor: none; }
+.load-older-btn { border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font-size: var(--fs-xs); padding: 6px 14px; border-radius: var(--r-pill); cursor: pointer; }
+.load-older-btn:hover { color: var(--text); border-color: var(--text-3); }
 .mw.tight { margin-top: calc(var(--sp2) - var(--sp5)); }
 /* 从右侧大纲跳过来的那个问题：气泡外面闪一圈强调色 */
 .mw.flash :deep(.me-bubble) { animation: q-flash 1.6s ease-out; }
