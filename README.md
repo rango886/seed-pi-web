@@ -84,6 +84,24 @@ Then open `http://localhost:5173/?token=<token-from-startup-log>`.
 - **Status Indicators**: Session items display live state indicators for active generation, unread completions, pending extension UI prompts, and sessions currently owned by another window.
 - **Top Status Bar**: Displays cumulative session tokens (`↑`/`↓`/`R`/`W`), latest cache hit rate (`CH`), total cost, and active-path context usage (`%/window`), collapsing lower-priority items on narrow viewports. Clicking opens session statistics or triggers compaction.
 
+### HTML previews in assistant replies
+
+A regular `html` fence shows code until you click Preview. For an embedded, runnable preview, ask the assistant to emit either form:
+
+````markdown
+```html-preview
+<button onclick="this.textContent='Clicked!'">Try me</button>
+```
+
+```html-preview src="./output/demo/index.html"
+```
+````
+
+- Inline paths resolve from the session directory; file previews resolve from the HTML file's directory. Keep dependencies beneath that directory, e.g. `./assets/photo.png`. Entry files are limited to 10 MB. No traversal, hidden paths or symlinks. Supported resources include common media, fonts, CSS, declared scripts, modules and JSON under `assets/`, and `data.json`.
+- Completed `html-preview` blocks run automatically near the viewport. Rerun to reload disk changes or renew a resource URL after an hour of inactivity.
+- **HTML previews in replies and file tabs have network access by default.** They allow scripts, styles, fonts, images and media from any HTTPS origin, plus HTTP(S) and WebSocket requests. Browser CORS and mixed-content rules still apply. The sandbox isolates the parent page, but preview scripts (including third-party scripts) can send preview content and accessible local resources off-device. Only preview trusted content and store external dependencies locally before offline export.
+- Download raw HTML, a self-contained HTML file or a ZIP. Only common static HTML/CSS references are collected; save the project directory for dynamic dependencies. Prefer classic scripts over modules and `fetch` for `file://` use. Files opened outside the preview are no longer sandboxed; only open trusted code.
+
 ### Slash Commands, Shell & Shortcuts
 
 - **Web-Mapped Builtins**: `/new`, `/resume`, `/model`, `/thinking`, `/prompt`, `/name`, `/compact`, `/fork`, `/tree`, `/clone`, `/session`, `/copy`, `/export`, `/reload`, `/cd`, `/terminal`, `/hotkeys`, `/ui`, `/quit`.

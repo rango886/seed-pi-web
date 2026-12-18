@@ -526,12 +526,22 @@ a:hover { text-decoration-color: var(--text); }
 .md > :first-child { margin-top: 0 !important; }
 .md > :last-child { margin-bottom: 0 !important; }
 .md strong { font-weight: 600; }
-.md img { max-width: 100%; max-height: min(420px, 46vh); width: auto; height: auto; object-fit: contain; border-radius: var(--r-md); cursor: zoom-in; }
-.chat { --chat-img-h: 360px; }
-.chat .md img { height: var(--chat-img-h); max-height: var(--chat-img-h); width: auto; max-width: 100%; object-fit: scale-down; }
-.chat .md img:not(table img) { display: block; margin-inline: auto; }
-.chat .md img.lazy-pending { width: var(--chat-img-h); height: var(--chat-img-h); }
-.chat .md td img, .chat .md th img { --chat-img-h: 88px; }
+/* 只限制上限，让圆角和点击区域贴合真实画幅。占位图单独保留方形。 */
+.md img { max-width: 100%; max-height: var(--md-img-limit, min(420px, 46vh)); width: auto; height: auto; border-radius: var(--r-md); cursor: zoom-in; }
+.chat .md { --md-img-limit: clamp(320px, 52svh, 520px); }
+.chat .md img:where(:not(table img)) { display: block; margin-block: var(--sp2) var(--sp4); }
+.chat .md img:not(table img) + br { display: none; }
+.chat .md :is(td, th) { --md-img-limit: 88px; }
+.chat .md img.lazy-pending { width: min(100%, var(--md-img-limit)); aspect-ratio: 1; }
+.md .md-gallery {
+  container-type: inline-size;
+  --md-img-limit: min(300px, 40svh, 65cqi);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp2);
+}
+.md .md-gallery > img { flex: none; margin: 0; }
 img.lazy-img { transition: opacity 0.26s ease-out; }
 /* 图片占位：浅灰圆角底 + 居中图片图标 + 柔和扫光；加载失败（文件被删等）显示“图片已不存在” */
 :root {
@@ -569,7 +579,7 @@ img.lazy-loaded { opacity: 1; animation: none; }
   100% { background-position: center, -120% 0, 0 0; }
 }
 @media (max-width: 768px) {
-  .chat { --chat-img-h: 260px; }
+  .chat .md { --md-img-limit: clamp(260px, 46svh, 380px); }
 }
 @media (prefers-reduced-motion: reduce) {
   img.lazy-img { transition: none; }

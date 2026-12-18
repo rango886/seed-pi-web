@@ -40,7 +40,10 @@ class Node {
   replaceChildren(...nodes) {
     this.childNodes.forEach((n) => { n.parentElement = null; });
     this.childNodes = [];
-    nodes.forEach((n) => this.appendChild(n));
+    nodes.forEach((n) => {
+      if (n.localName === 'fragment') [...n.childNodes].forEach((child) => this.appendChild(child));
+      else this.appendChild(n);
+    });
   }
   remove() {
     if (this.parentElement) {
@@ -89,6 +92,8 @@ async function harness() {
   } });
   return {
     root,
+    setRenderer: mod.namespace.setPreviewRenderer,
+    unmount: () => mod.namespace.vMarkdownHtml.beforeUnmount(root),
     get resets() { return resets; },
     update(html, ...builders) {
       fixtures.set(html, () => element('fragment', {}, ...builders.map((fn) => fn())));
@@ -97,6 +102,25 @@ async function harness() {
     },
   };
 }
+
+test('HTML previews keep frame state during streaming and release replaced and unmounted instances', async () => {
+  const h = await harness();
+  const calls = [];
+  h.setRenderer((host, props) => {
+    calls.push(props?.source ?? null);
+    if (props) host.appendChild(element('iframe', {}));
+  });
+  const host = (source) => element('div', { 'data-html-key': 'test:' + encodeURIComponent(JSON.stringify({ source })) });
+  h.update('data-html-key=first', () => host('a'));
+  const frame = h.root.querySelector('iframe');
+  assert.ok(frame);
+  h.update('data-html-key=more', () => host('a'), () => element('p', {}, 'more'));
+  assert.equal(h.root.querySelector('iframe'), frame);
+  h.update('data-html-key=changed', () => host('b'));
+  assert.notEqual(h.root.querySelector('iframe'), frame);
+  h.unmount();
+  assert.deepEqual(calls, ['a', null, 'b', null]);
+});
 
 test('streaming code keeps its container, toolbar, button and copied feedback', async () => {
   const h = await harness();

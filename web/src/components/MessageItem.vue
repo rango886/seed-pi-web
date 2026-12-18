@@ -62,7 +62,7 @@ const meta = computed(() => {
 const customText = computed(() => (typeof props.m.content === 'string' ? props.m.content : textOf(props.m.content)));
 // 还在流式输出的最后一段字：渲染结果不进缓存（它每 50ms 就变一次）
 const isLiveText = (i) => streaming.value && i === blocks.value.length - 1;
-const md = (b, i) => renderMarkdown(b.text, undefined, { live: isLiveText(i) });
+const md = (b, i) => renderMarkdown(b.text, undefined, { live: isLiveText(i), previews: true });
 const canCopyText = (b, i) => b.type === 'text' && !!(b.text || '').trim() && !isLiveText(i);
 const lastCopyableIndex = computed(() => {
   for (let i = blocks.value.length - 1; i >= 0; i--) {

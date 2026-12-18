@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 async function loadRenderMarkdown() {
   const noop = () => {};
   const context = vm.createContext({
+    crypto: globalThis.crypto,
     DOMParser: class {
       parseFromString(html) {
         return { querySelectorAll: () => [], body: { innerHTML: html } };
@@ -32,6 +33,33 @@ async function loadRenderMarkdown() {
 
 const renderMarkdown = await loadRenderMarkdown();
 const md = (src) => renderMarkdown(src, '').trim();
+
+test('only complete assistant HTML fences get preview hosts; normal HTML is manual', () => {
+  const reply = (src, live = false) => renderMarkdown(src, '/work', { live, previews: true });
+  const props = (html) => JSON.parse(decodeURIComponent(html.match(/data-html-key="[^:]+:([^"]+)"/)[1]));
+  const draft = '```html-preview\n<script>/* --> */</script>';
+  const done = draft + '\n```';
+  assert.doesNotMatch(md(done), /data-html-key/);
+  assert.doesNotMatch(reply(draft), /data-html-key/);
+  assert.match(reply(draft, true), /正在生成/);
+  assert.doesNotMatch(reply(done), /<script>/);
+  assert.deepEqual(props(reply(done)), { base: '/work', manual: false, source: '<script>/* --> */</script>', src: '' });
+  assert.equal(props(reply('~~~html\n<button>show</button>\n~~~')).manual, true);
+  assert.equal(props(reply('```html-preview src="./输出 1/index.html"\n```')).src, './输出 1/index.html');
+  assert.doesNotMatch(reply('```html-preview src="demo.html"\nambiguous\n```'), /data-html-key/);
+  assert.doesNotMatch(renderMarkdown(done, '/work'), /data-html-key/);
+});
+
+test('only adjacent images in a single image-only paragraph form a gallery', () => {
+  const a = '![a](a.png)', b = '![b](b.jpg)';
+  const gallery = md(`${a} ${b}\n${a}`);
+  assert.match(gallery, /^<p class="md-gallery">/);
+  assert.deepEqual([...gallery.matchAll(/alt="(.*?)"/g)].map((m) => m[1]), ['a', 'b', 'a']);
+  assert.doesNotMatch(gallery, /<br/);
+  for (const input of [a, `${a}\n\n${b}`, `${a}  \n${b}`, `${a} 图注 ${b}`, `${a} ![v](v.mp4)`, `${a} [${b}](link)`]) {
+    assert.doesNotMatch(md(input), /md-gallery/);
+  }
+});
 
 test('single tilde ranges and approximations do not trigger strikethrough', () => {
   assert.equal(md('10~20 和 30~40'), '<p>10~20 和 30~40</p>');

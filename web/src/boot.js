@@ -1,5 +1,7 @@
 // 真正的启动：样式、根组件、各种全局监听。由 main.js 在设置拉下来之后再加载
-import { createApp } from 'vue';
+import { createApp, h, render } from 'vue';
+import { setPreviewRenderer } from './markdown-html.js';
+import HtmlPreview from './components/HtmlPreview.vue';
 import '@xterm/xterm/css/xterm.css';
 import 'temml/dist/Temml-Local.css';
 import './style.css';
@@ -12,6 +14,7 @@ import { startMdActions } from './md-actions.js';
 import { startMediaBinder } from './media.js';
 import { startLazyMediaBinder } from './lazy-media.js';
 
+setPreviewRenderer((host, props) => render(props ? h(HtmlPreview, props) : null, host));
 createApp(App).mount('#app');
 startDiagramBinder();
 startMediaBinder();

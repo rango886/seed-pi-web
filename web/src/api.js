@@ -67,11 +67,12 @@ export function fire(t, payload = {}) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ ...payload, t }));
 }
 
-async function req(method, url, query, body) {
+async function req(method, url, query, body, asBlob = false) {
   const qs = query ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== false)) : '';
   const headers = token ? { 'x-seed-pi-web-token': token } : {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(url + qs, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (res.ok && asBlob) return res.blob();
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -80,6 +81,7 @@ async function req(method, url, query, body) {
 export const http = {
   get: (url, query) => req('GET', url, query),
   post: (url, body) => req('POST', url, null, body),
+  postBlob: (url, body) => req('POST', url, null, body, true),
   del: (url, query) => req('DELETE', url, query),
 };
 

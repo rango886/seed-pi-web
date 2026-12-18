@@ -5,7 +5,9 @@ import { G, gitMark } from '../git.js';
 import { openLightbox } from '../settings.js';
 import { rawUrl, psdPreviewUrl } from '../api.js';
 import { downloadPath } from '../file-download.js';
-import { highlightFile, renderMarkdown, IMAGE_EXT, PSD_EXT, HTML_EXT, fmtSize, mediaKind } from '../util.js';
+import HtmlPreview from './HtmlPreview.vue';
+import Icon from './Icon.vue';
+import { highlightFile, renderMarkdown, IMAGE_EXT, PSD_EXT, HTML_EXT, mediaKind } from '../util.js';
 
 const props = defineProps({ tab: Object, active: { type: Boolean, default: undefined } });
 // 未切到该标签前不加载大附件/PSD/图片/语法高亮：切回带有很多已开标签的会话时，正文不会被后台标签拖卡
@@ -29,8 +31,11 @@ const isMd = computed(() => /\.(md|markdown)$/i.test(props.tab.path));
 const canPreview = computed(() => isMd.value || isHtml.value);
 const preview = ref(true);
 const d = computed(() => props.tab.data);
-// markdown 预览里的相对图片（`![](img/a.png)`）按这个文件所在的目录找
-const baseDir = computed(() => String(props.tab.path || '').replace(/[\\/][^\\/]*$/, ''));
+// Markdown 和 HTML 都以文件目录为基准；保留根目录的 / 或 C:/。
+const baseDir = computed(() => {
+  const path = String(props.tab.path || '').replace(/\\/g, '/');
+  return path.slice(0, path.lastIndexOf('/') + 1);
+});
 // 只有真要显示源码且标签已被打开查看时才高亮（markdown/html 预览、图片、PSD 都用不上，大文件高亮一次要好几十毫秒）
 const showCode = computed(
   () => activated.value && !!d.value && !d.value.binary && !isImage.value && !isPsd.value && !media.value && !(canPreview.value && preview.value),
@@ -159,7 +164,6 @@ function zoomImage(e) {
     i,
   );
 }
-const size = computed(() => fmtSize(d.value?.size ?? 0));
 
 // 从回复里点 a.js:12 打开：滚到那一行并高亮一下
 const contentEl = ref(null);
@@ -187,13 +191,18 @@ watch(
 <template>
   <div class="viewer">
     <div class="bar row">
-      <span class="ellipsis grow" :title="tab.path">{{ tab.path }}</span>
-      <span v-if="d" class="dim">{{ size }}<template v-if="isPsd && psd.width && psd.height"> · {{ psd.width }} × {{ psd.height }}</template><template v-else-if="lineCount"> · {{ lineCount }} 行</template></span>
-      <label v-if="canPreview" class="row chk"><input v-model="preview" type="checkbox" />预览</label>
-      <button v-if="canDiff" class="btn sm" title="对比上次提交与当前磁盘内容" @click="openDiff(tab.path, { mode: 'head', cwd: G.data.root })">对比</button>
-      <button class="btn sm" title="把这个文件加到输入框的附件里" @click="attachFromTree(tab.path)">@ 引用</button>
-      <button class="btn sm" title="下载这个文件" :disabled="!tab.path || !!tab.error" @click="downloadPath(tab.path)">下载</button>
-      <button class="btn sm" @click="loadFile(tab)">刷新</button>
+      <span class="path ellipsis grow" :title="tab.path"><bdi>{{ tab.path }}</bdi></span>
+      <span v-if="isPsd && psd.width && psd.height" class="meta dim">{{ psd.width }} × {{ psd.height }}</span>
+      <div v-if="canPreview" class="modes" role="group" aria-label="查看方式">
+        <button class="btn icon sm flat" title="预览" aria-label="预览" :aria-pressed="preview" @click="preview = true"><Icon name="preview" :size="15" /></button>
+        <button class="btn icon sm flat" title="源码" aria-label="源码" :aria-pressed="!preview" @click="preview = false"><Icon name="code" :size="15" /></button>
+      </div>
+      <div class="actions" role="group" aria-label="文件操作">
+        <button v-if="canDiff" class="btn icon sm flat" title="对比上次提交与当前磁盘内容" aria-label="对比" @click="openDiff(tab.path, { mode: 'head', cwd: G.data.root })"><Icon name="diff" :size="15" /></button>
+        <button class="btn icon sm flat" title="引用到输入框" aria-label="引用" @click="attachFromTree(tab.path)"><Icon name="at" :size="15" /></button>
+        <button class="btn icon sm flat" title="下载这个文件" aria-label="下载" :disabled="!tab.path || !!tab.error" @click="downloadPath(tab.path)"><Icon name="download" :size="15" /></button>
+        <button class="btn icon sm flat" title="刷新" aria-label="刷新" @click="loadFile(tab)"><Icon name="refresh" :size="15" /></button>
+      </div>
     </div>
     <div ref="contentEl" class="content" :class="{ 'html-preview': showHtmlPreview }">
       <div v-if="!activated || (tab.loading && !d)" class="dim pad">加载中…</div>
@@ -215,15 +224,8 @@ watch(
       <div v-else-if="showHtmlPreview" class="html-frame-wrap">
         <div v-if="htmlFull.loading" class="dim pad">加载中…</div>
         <div v-else-if="htmlFull.error" class="err pad">HTML 预览失败：{{ htmlFull.error }}</div>
-        <iframe
-          v-else
-          :key="tab.path + ':' + (tab.request || 0) + ':' + (d?.mtime || 0)"
-          class="html-frame"
-          :srcdoc="htmlDoc"
-          sandbox="allow-scripts allow-forms allow-popups allow-modals"
-          referrerpolicy="no-referrer"
-          :title="tab.name"
-        />
+        <HtmlPreview v-else :key="tab.path + ':' + (tab.request || 0) + ':' + (d?.mtime || 0)"
+          :source="htmlDoc" :base="baseDir" standalone />
       </div>
       <div v-else-if="isMd && preview" class="md pad mdview" v-html="renderMarkdown(d?.text, baseDir)" @click="zoomImage" />
       <div v-else-if="d" class="code">
@@ -240,13 +242,20 @@ watch(
 
 <style scoped>
 .viewer { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-.bar { flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line-2); font-size: var(--fs-sm); min-height: 44px; color: var(--text-2); }
-.chk { gap: 6px; cursor: pointer; }
-.chk input { margin: 0; accent-color: var(--primary-bg); }
+.bar { container-type: inline-size; flex: none; padding: 4px 10px 4px var(--pad-x); border-bottom: 1px solid var(--line-2); font-size: var(--fs-xs); color: var(--text-2); }
+/* 窄面板优先保留路径末尾的文件名，路径本身仍按原方向排版。 */
+.path { direction: rtl; text-align: left; }
+.meta { white-space: nowrap; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.modes, .actions { display: flex; align-items: center; flex: none; gap: 2px; }
+.modes { padding: 2px; border-radius: var(--r-sm); background: var(--hover); }
+.modes .btn { height: 24px; border-radius: var(--r-xs); }
+.modes .btn[aria-pressed='true'] { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
+@container (max-width: 520px) {
+  .meta { display: none; }
+}
 .content { flex: 1; overflow: auto; background: var(--panel); }
 .content.html-preview { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .html-frame-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.html-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; display: block; }
 .pad { padding: 16px 24px; }
 .mdview { max-width: 900px; margin: 0 auto; line-height: var(--lh); }
 /* 图片：直接放在面板底色上居中，不铺棋盘格 */

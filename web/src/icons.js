@@ -4,8 +4,8 @@
 // 两边读的是同一份数据、同一套描边规则，所以看起来一定一致。
 import {
   Archive, ArchiveRestore, ArrowDown, ArrowDownWideNarrow, ArrowUp, AtSign, Box, Braces, ChartColumn, Check,
-  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock, Code, Copy, CopyX, Cpu, Download, Ellipsis,
-  File, FileArchive, FileCode, FileImage, FileJson, FileLock, FileTerminal, FileText, FileVideo, Folder, FolderPlus,
+  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock, Code, Copy, CopyX, Cpu, Download, Ellipsis, ExternalLink, Eye,
+  File, FileArchive, FileCode, FileDiff, FileImage, FileJson, FileLock, FileTerminal, FileText, FileVideo, Folder, FolderPlus,
   GitFork, Globe, History, Image, Info, Keyboard, Layers, Lightbulb, Link, List, ListFilter, ListTree, Lock, Maximize,
   Maximize2, MessageCircle, MessageSquareDashed, Minimize, Minimize2, Minus, Network, PanelLeft, Pause, PenLine,
   Play, Plus, Power, Puzzle, RotateCw, Search, Settings, Share, SlidersHorizontal, Square, SquarePen, SquareTerminal, Star,
@@ -28,9 +28,12 @@ export const ICONS = {
   sliders: SlidersHorizontal,
   more: Ellipsis,
   refresh: RotateCw,
+  preview: Eye,
+  diff: FileDiff,
   download: Download,
   export: Share,
   link: Link,
+  'external-link': ExternalLink,
   power: Power,
   settings: Settings,
   info: Info,

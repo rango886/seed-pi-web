@@ -589,10 +589,17 @@ test('file viewer supports download button and default-on HTML and PSD previews'
   const { descriptor, errors } = parse(source);
   assert.deepEqual(errors, []);
   const template = descriptor.template.content;
-  assert.match(template, /<button class="btn sm" title="下载这个文件" :disabled="!tab\.path \|\| !!tab\.error" @click="downloadPath\(tab\.path\)">下载<\/button>/);
-  assert.ok(template.indexOf('@ 引用') < template.indexOf('>下载<') && template.indexOf('>下载<') < template.indexOf('>刷新<'));
-  assert.match(template, /<iframe[\s\S]*?:srcdoc="htmlDoc"[\s\S]*?sandbox="allow-scripts allow-forms allow-popups allow-modals"/);
-  assert.doesNotMatch(template, /allow-same-origin/, 'sandboxed HTML preview must not allow same-origin access to app storage or token');
+  assert.doesNotMatch(template, /\{\{\s*(?:size|lineCount)\s*\}\}/);
+  assert.match(template, /aria-label="预览" :aria-pressed="preview" @click="preview = true"/);
+  assert.match(template, /aria-label="源码" :aria-pressed="!preview" @click="preview = false"/);
+  assert.match(template, /aria-label="下载" :disabled="!tab\.path \|\| !!tab\.error" @click="downloadPath\(tab\.path\)"/);
+  assert.deepEqual([...template.matchAll(/<button [^>]*aria-label="([^"]+)"[^>]*><Icon name="([^"]+)"/g)].map(([, label, icon]) => [label, icon]), [
+    ['预览', 'preview'], ['源码', 'code'], ['对比', 'diff'], ['引用', 'at'], ['下载', 'download'], ['刷新', 'refresh'],
+  ]);
+  assert.match(template, /<HtmlPreview[\s\S]*?:source="htmlDoc" :base="baseDir" standalone/);
+  const preview = await fs.readFile(new URL('../web/src/components/HtmlPreview.vue', import.meta.url), 'utf8');
+  assert.match(preview, /<iframe[\s\S]*?:sandbox="PREVIEW_SANDBOX"[\s\S]*?:srcdoc="doc"/);
+  assert.doesNotMatch(preview, /allow-same-origin/, 'sandboxed HTML preview must not allow same-origin access to app storage or token');
 
   const downloads = [];
   const fetched = [];
@@ -621,7 +628,6 @@ test('file viewer supports download button and default-on HTML and PSD previews'
       IMAGE_EXT: /\.(png)$/i,
       PSD_EXT: /\.psd$/i,
       HTML_EXT: /\.html?$/i,
-      fmtSize: String,
       mediaKind: () => '',
     },
   });

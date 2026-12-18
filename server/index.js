@@ -19,6 +19,7 @@ import { createPrefs, registerPrefs } from './prefs.js';
 import { TerminalManager, terminalAvailable } from './terminal.js';
 import { gitStatus, gitDiff, gitBranch } from './git.js';
 import { registerDownloads } from './downloads.js';
+import { previewService } from './html-preview.js';
 import { archiveKey, createSessionArchive, registerSessionArchive, registerSessionStar } from './session-archive.js';
 import { APP, HOME_DIR, STATE_FILE, readState } from './config.js';
 import { isLocalRequest, readClipboardFiles, resolveUploadDir, saveUpload, listProjectFiles, warmClipboard } from './attachments.js';
@@ -321,6 +322,8 @@ terms.on('change', () => clients.forEach((c) => send(c, { t: 'terms', list: term
 
 // ---------- HTTP ----------
 const app = express();
+const previews = previewService();
+app.get('/api/preview-assets/:id/*parts', previews.asset);
 app.use('/api', (req, res, next) => (checkRequest(req) ? next() : res.status(403).json({ error: 'forbidden' })));
 app.use(express.json({ limit: '5mb' }));
 
@@ -329,6 +332,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
   if (!res.headersSent && !res.destroyed) res.status(400).json({ error: e.message });
 });
 registerDownloads(app, wrap);
+previews.register(app, wrap);
 const sessionArchive = createSessionArchive(path.join(HOME_DIR, 'session-archive.json'));
 registerSessionArchive(app, wrap, {
   archive: sessionArchive,

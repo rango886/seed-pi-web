@@ -233,6 +233,18 @@ const fileLink = (info, inner) =>
 // ---------- Markdown ----------
 marked.setOptions({ gfm: true, breaks: true });
 const renderer = new marked.Renderer();
+// 只并排同一段里的连续图片；图注、链接、音视频和显式换行保留原排版。
+const renderParagraph = renderer.paragraph;
+renderer.paragraph = function (token) {
+  const items = token.tokens;
+  if (items.length > 1 && items[0].type === 'image' && items.every((t) =>
+    (t.type === 'image' && !mediaKind(t.href)) || (t.type === 'text' && !t.text.trim()) || (t.type === 'br' && t.raw === '\n')
+  )) {
+    const images = items.filter((t) => t.type === 'image');
+    if (images.length > 1) return `<p class="md-gallery">${this.parser.parseInline(images)}</p>\n`;
+  }
+  return renderParagraph.call(this, token);
+};
 // 表格保留原生 table 布局；外层负责横向滚动，pi 的整行表格不会在窄屏撑破对话。
 const renderTable = renderer.table;
 renderer.table = function (token) {
@@ -244,6 +256,17 @@ let linkDepth = 0; // 正在渲染链接文字：里面的路径不能再套一�
 // DOMPurify 会把含 `-->` 这类序列的属性整个删掉，而 mermaid 到处都是箭头）；
 // 真正的 SVG 由 pele 异步画好以后再填进去（见下面的 enhance）
 const MERMAID_LANG = /^mermaid$/i;
+let parsePreviews = false;
+// 只有助手正文的围栏能创建预览。原始 HTML 里的同名属性不能伪造路径或启动脚本。
+let previewPrefix;
+DOMPurify.addHook('uponSanitizeAttribute', (_, ev) => {
+  if (ev.attrName === 'data-html-key' && (!previewPrefix || !ev.attrValue.startsWith(previewPrefix))) ev.keepAttr = false;
+});
+function previewHost(source, src, manual) {
+  previewPrefix ??= crypto.getRandomValues(new Uint32Array(4)).join('-') + ':';
+  const data = encodeURIComponent(JSON.stringify({ source, src, manual, base: parseBase }));
+  return `<div data-html-key="${previewPrefix}${data}"></div>`;
+}
 
 /** 代码块写完了没有：结尾得有一行和开头同种、不短于开头的 ``` / ~~~。
  *  流式输出时 marked 会把还没闭合的代码块一直当成“到结尾为止”的代码块，raw 里就没有结尾那行 */
@@ -258,6 +281,14 @@ function fenceClosed(raw) {
 
 renderer.code = ({ text, lang, raw }) => {
   const l = (lang || '').split(/\s/)[0];
+  if (parsePreviews && /^(?:html-preview|html)$/i.test(l)) {
+    const manual = /^html$/i.test(l);
+    const file = /^html-preview\s+src\s*=\s*(["'])([^"'\n]+\.html?)\1\s*$/i.exec(lang);
+    if (fenceClosed(raw) && (manual || /^html-preview\s*$/i.test(lang) || (file && !text.trim()))) {
+      return previewHost(text, file?.[2] || '', manual);
+    }
+    if (parseLive && !manual && !fenceClosed(raw)) return '<div class="dim">正在生成 HTML 预览…</div>';
+  }
   if (MERMAID_LANG.test(l)) {
     // 还在往外吐的图：半截源码 pele 必然画不出来，每 50ms 闪一次报错很难看。
     // 先把源码原样摆着（像普通代码块一样往下长），等结尾的 ``` 出来了再真正去画
@@ -691,23 +722,25 @@ function enhance(html) {
  * live：这段还在流式输出（每 50ms 变一次），结果不进缓存。
  * 不然一条长回复的几百个中间状态会把缓存（600 条）挤满，把真正有用的都顶出去
  */
-export function renderMarkdown(src, base = assetBase, { live = false } = {}) {
+export function renderMarkdown(src, base = assetBase, { live = false, previews = false } = {}) {
   void mdEpoch.value; // 图渲染完 / 字体变了时，把这个依赖收集进调用方组件
   src = src || '';
   const hasDiagram = /\bmermaid\b/i.test(src);
   // 目录也算进 key：同一段 markdown 在别的目录里图片指向的文件不一样
-  const key = `${base}\u0000${hasDiagram ? currentFontSig() + '\u0000' : ''}${src}`;
-  const done = capGet(mdFinal, key);
+  const key = `${previews ? 'reply' : 'md'}\u0000${base}\u0000${hasDiagram ? currentFontSig() + '\u0000' : ''}${src}`;
+  const done = live ? undefined : capGet(mdFinal, key);
   if (done !== undefined) return done;
-  let html = capGet(mdCache, key);
+  let html = live ? undefined : capGet(mdCache, key);
   if (html === undefined) {
     parseBase = base;
     parseLive = live;
+    parsePreviews = previews;
     try {
-      html = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ['target', 'data-copy'] });
+      html = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ['target', 'data-copy'], FORBID_TAGS: ['style'] });
     } finally {
       parseBase = '';
       parseLive = false;
+      parsePreviews = false;
     }
     if (!live) capSet(mdCache, key, html);
   }

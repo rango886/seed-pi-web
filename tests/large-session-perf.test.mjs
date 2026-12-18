@@ -456,14 +456,19 @@ test('lazy-media defers image loading until text paint gate opens and bounds con
   frames.splice(0).forEach((cb) => cb());
 });
 
-test('chat images use fixed height with square shimmer placeholder and offscreen preload reveal', async () => {
+test('Markdown images keep intrinsic proportions with square shimmer only until preload reveals them', async () => {
   const [styleCss, msgVue, toolVue] = await Promise.all([
     fs.readFile(new URL('../web/src/style.css', import.meta.url), 'utf8'),
     fs.readFile(new URL('../web/src/components/MessageItem.vue', import.meta.url), 'utf8'),
     fs.readFile(new URL('../web/src/components/ToolCard.vue', import.meta.url), 'utf8'),
   ]);
-  assert.match(styleCss, /\.chat \.md img \{[^}]*height: var\(--chat-img-h\)/);
-  assert.match(styleCss, /\.chat \.md img\.lazy-pending \{ width: var\(--chat-img-h\); height: var\(--chat-img-h\); \}/);
+  const image = styleCss.match(/^\.md img \{([^}]+)\}/m)[1];
+  assert.match(image, /max-width: 100%;/);
+  assert.match(image, /max-height: var\(--md-img-limit/);
+  assert.match(image, /width: auto; height: auto;/);
+  assert.match(image, /border-radius: var\(--r-md\)/);
+  assert.doesNotMatch(styleCss, /\.chat \.md img \{[^}]*\sheight: (?!auto)/);
+  assert.match(styleCss, /\.chat \.md img\.lazy-pending \{[^}]*aspect-ratio: 1;/);
   assert.match(styleCss, /@keyframes lazy-shimmer/);
   assert.match(msgVue, /\.imgs img\.lazy-pending \{ width: 160px; height: 160px; \}/);
   assert.match(toolVue, /\.imgs img\.lazy-pending \{ width: 200px; height: 200px; \}/);

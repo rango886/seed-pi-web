@@ -18,6 +18,8 @@ function prepareMedia(root) {
   }
 }
 
+const stateKey = (el) => el.getAttribute('data-html-key') || el.getAttribute('data-dgm-key') || el.getAttribute('data-media-key');
+
 function patchChildren(parent, next) {
   let current = parent.firstChild;
   for (const node of [...next.childNodes]) {
@@ -29,8 +31,8 @@ function patchChildren(parent, next) {
     if (current.nodeType !== node.nodeType || current.nodeName !== node.nodeName) {
       parent.replaceChild(node, current);
     } else if (node.nodeType === 1) {
-      const key = node.getAttribute('data-dgm-key') || node.getAttribute('data-media-key');
-      const oldKey = current.getAttribute('data-dgm-key') || current.getAttribute('data-media-key');
+      const key = stateKey(node);
+      const oldKey = stateKey(current);
       if ((key || oldKey) && key !== oldKey) {
         // 源码/字体变了，连容器一起换掉，让图绑定器重新初始化缩放。
         parent.replaceChild(node, current);
@@ -69,11 +71,25 @@ function patchChildren(parent, next) {
   }
 }
 
+// 只挂载一次。重绘图表、继续流式写后面的段落时不碰已经运行的 iframe。
+let renderPreview;
+export function setPreviewRenderer(render) { renderPreview = render; }
+const mounted = new WeakMap();
+function syncPreviews(el, nodes) {
+  const previous = mounted.get(el) || new Set();
+  for (const host of previous) if (!nodes.has(host)) renderPreview(host, null);
+  for (const host of nodes) {
+    if (previous.has(host)) continue;
+    const key = host.getAttribute('data-html-key');
+    renderPreview(host, JSON.parse(decodeURIComponent(key.slice(key.indexOf(':') + 1))));
+  }
+  mounted.set(el, nodes);
+}
 function update(el, { value, oldValue }) {
   if (value === oldValue) return;
-  const hasState = !!el.querySelector('pre.code, [data-dgm-key], [data-media-key], img[data-lazy-src]');
+  const hasState = !!el.querySelector('pre.code, [data-html-key], [data-dgm-key], [data-media-key], img[data-lazy-src]');
   // 没有代码块、图、懒加载图片和播放器的普通 Markdown 不需要解析第二遍。
-  if (!hasState && !/<(?:video|audio)\b/i.test(value || '')) {
+  if (!hasState && !/<(?:video|audio)\b|data-html-key=/i.test(value || '')) {
     el.innerHTML = value || '';
     return;
   }
@@ -82,7 +98,10 @@ function update(el, { value, oldValue }) {
   prepareMedia(template.content);
   if (hasState) patchChildren(el, template.content);
   else el.replaceChildren(template.content);
+  if (renderPreview && (mounted.has(el) || value?.includes('data-html-key='))) {
+    syncPreviews(el, new Set(el.querySelectorAll('[data-html-key]')));
+  }
 }
 
 // 输入必须是 renderMarkdown 返回的已净化 HTML，不能直接传模型原文。
-export const vMarkdownHtml = { mounted: update, updated: update };
+export const vMarkdownHtml = { mounted: update, updated: update, beforeUnmount: (el) => syncPreviews(el, new Set()) };
