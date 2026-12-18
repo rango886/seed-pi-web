@@ -754,9 +754,10 @@ img.lazy-loaded { opacity: 1; animation: none; }
 .md .md-diagram.show-src > svg { display: none; }
 .md .md-diagram.show-src .pele-zoom { display: none !important; }
 
-/* 本地文件链接 */
-.md a.file-link { cursor: pointer; text-decoration: none; }
-.md a.file-link:hover { text-decoration: underline; text-decoration-style: solid; text-decoration-color: var(--text-2); text-underline-offset: 3px; }
+/* 本地文件链接沿用普通链接样式，行内代码路径仅在悬停时显示下划线 */
+.md a.file-link { cursor: pointer; }
+.md a.file-link:has(> code) { text-decoration: none; }
+.md a.file-link:has(> code):hover { text-decoration: underline solid var(--text-2); text-underline-offset: 3px; }
 .md a.file-link > code { color: var(--text); }
 
 /* ---- highlight.js ---- */
