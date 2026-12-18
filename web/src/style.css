@@ -187,8 +187,6 @@ body {
   letter-spacing: var(--ls);
   overflow: hidden;
 }
-::selection { background: rgba(0, 0, 0, 0.13); }
-[data-theme='dark'] ::selection { background: rgba(255, 255, 255, 0.18); }
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 a:hover { text-decoration-color: var(--text); }

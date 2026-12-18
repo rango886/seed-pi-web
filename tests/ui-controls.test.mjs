@@ -276,7 +276,7 @@ test('directory picker has folder icons and ordered actions next to the path inp
   const nodes = [...walk(descriptor.template.ast)];
   const hasClass = (node, name) => node.props?.some(p => p.name === 'class' && p.value?.content.split(' ').includes(name));
   const top = nodes.find(node => hasClass(node, 'top'));
-  const buttons = top.children.filter(node => node.tag === 'button' && !hasClass(node, 'close-btn'));
+  const buttons = top.children.filter(node => node.tag === 'button');
   assert.deepEqual(buttons.map(node => node.children[0].content), ['创建', '新标签']);
   assert.deepEqual(buttons.map(node => node.props.find(p => p.name === 'on' && p.arg.content === 'click').exp.content), ['openCurrent', 'newTab']);
   assert.ok(top.children.some(node => hasClass(node, 'pathbox')));

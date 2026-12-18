@@ -316,7 +316,6 @@ function onKey(e) {
             </div>
             <button class="btn sm primary pill-btn" :disabled="!current" :title="mode === 'switch' ? '在当前标签打开所选目录' : '在所选目录创建对话'" @click="openCurrent">创建</button>
             <button class="btn sm flat pill-btn" :disabled="!current" title="在新标签中使用所选目录" @click="newTab">新标签</button>
-            <button type="button" class="close-btn" title="关闭 (Esc)" aria-label="关闭目录选择" @click="close"><Icon name="close" :size="15" /></button>
           </div>
           <div v-if="error" class="err small">{{ error }}</div>
 
@@ -441,21 +440,8 @@ function onKey(e) {
 .ghost-typed { visibility: hidden; }
 
 .pill-btn { border-radius: var(--r-pill); height: 30px; padding: 0 13px; flex: none; }
-.close-btn {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--icon);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.close-btn:hover { background: var(--hover); color: var(--icon-hover); }
+.pill-btn.flat { background: var(--hover); }
+.pill-btn.flat:hover { background: var(--active); }
 
 .err { padding: 8px 18px 0; color: var(--err); }
 .tree { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 16px; }
