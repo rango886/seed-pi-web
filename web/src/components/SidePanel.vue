@@ -19,47 +19,33 @@ let listObserver;
 // 悬停信息卡 & 长标题平滑横向滚动
 const hoverTip = ref(null);
 let hoverTimer = null;
-let marqueeRaf = 0;
+let scrollingTitle = null;
 
 function hideTip() {
   clearTimeout(hoverTimer);
   hoverTimer = null;
   hoverTip.value = null;
+  scrollingTitle?.classList.remove('marquee');
+  scrollingTitle = null;
 }
 
 function onSessEnter(e, s) {
   const row = e.currentTarget;
-  // 测量悬停布局下标题是否溢出：仅当确实超出可视宽度时才启动横向滚动
-  cancelAnimationFrame(marqueeRaf);
-  marqueeRaf = requestAnimationFrame(() => {
-    const wrap = row?.querySelector?.('.stitle-wrap');
-    const txt = wrap?.querySelector?.('.stitle');
-    if (wrap && txt) {
-      const overflow = txt.scrollWidth - wrap.clientWidth;
-      if (overflow > 2) {
-        const dist = overflow + 12;
-        txt.style.setProperty('--marquee-x', `-${dist}px`);
-        // 约 48px/s，短标题也至少 1.6s，避免一闪而过
-        txt.style.setProperty('--marquee-dur', `${Math.max(1.6, dist / 48).toFixed(2)}s`);
-        wrap.classList.add('marquee');
-      } else {
-        wrap.classList.remove('marquee');
-      }
-    }
-  });
-  // 悬停浮层略微延迟，快速扫过列表时不闪烁
-  clearTimeout(hoverTimer);
-  const rect = row?.getBoundingClientRect?.();
-  if (!rect) return;
-  hoverTimer = setTimeout(() => {
-    hoverTip.value = { anchor: row.getBoundingClientRect(), session: s, status: stat(s) };
-  }, 260);
-}
-
-function onSessLeave(e) {
   hideTip();
-  const wrap = e.currentTarget?.querySelector?.('.stitle-wrap');
-  wrap?.classList.remove('marquee');
+  // 浮层和滚动共用悬停延迟，扫过列表时保持省略号，不切换标题样式。
+  hoverTimer = setTimeout(() => {
+    if (!row.isConnected) return;
+    hoverTip.value = { anchor: row.getBoundingClientRect(), session: s, status: stat(s) };
+    const wrap = row.querySelector('.stitle-wrap');
+    const txt = wrap.querySelector('.stitle');
+    const overflow = txt.scrollWidth - wrap.clientWidth;
+    if (overflow <= 2) return;
+    const dist = overflow + 12;
+    txt.style.setProperty('--marquee-x', `-${dist}px`);
+    txt.style.setProperty('--marquee-dur', `${Math.max(1.6, dist / 48).toFixed(2)}s`);
+    wrap.classList.add('marquee');
+    scrollingTitle = wrap;
+  }, 260);
 }
 
 function onListScroll() {
@@ -80,8 +66,7 @@ onMounted(() => {
 onUnmounted(() => {
   listObserver?.disconnect();
   clearTimeout(scrollHideTimer);
-  clearTimeout(hoverTimer);
-  cancelAnimationFrame(marqueeRaf);
+  hideTip();
 });
 const base = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || p;
 
@@ -358,7 +343,7 @@ function sessionMenu(e, s) {
 </script>
 
 <template>
-  <aside class="side">
+  <aside class="side" :class="{ 'full-info': cur.showCount && cur.showTime }">
     <!-- 顶部品牌栏：左侧纯文字 Pi logo，右侧过滤、搜索、收起 -->
     <div class="brand">
       <div class="brand-logo">
@@ -413,7 +398,7 @@ function sessionMenu(e, s) {
             @keydown.enter.self.prevent="open(s)"
             @click="open(s)"
             @mouseenter="onSessEnter($event, s)"
-            @mouseleave="onSessLeave"
+            @mouseleave="hideTip"
             @contextmenu.prevent.stop="sessionMenu($event, s)"
           >
             <span v-if="stat(s)?.cls" class="st" :class="stat(s).cls" :title="stat(s).tip" />
@@ -472,7 +457,7 @@ function sessionMenu(e, s) {
               @keydown.enter.self.prevent="open(s)"
               @click="open(s)"
               @mouseenter="onSessEnter($event, s)"
-              @mouseleave="onSessLeave"
+              @mouseleave="hideTip"
               @contextmenu.prevent.stop="sessionMenu($event, s)"
             >
               <span v-if="g.path" class="st-slot"><span v-if="stat(s)?.cls" class="st" :class="stat(s).cls" :title="stat(s).tip" /></span>
@@ -678,23 +663,18 @@ function sessionMenu(e, s) {
 /* 标题容器：平时省略号，悬停且溢出时平滑横向滚动 */
 .stitle-wrap { display: block; min-width: 0; overflow: hidden; }
 .stitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
-.stitle-wrap.marquee { mask-image: linear-gradient(to right, transparent 0, #000 4px, #000 calc(100% - 12px), transparent 100%); }
-.stitle-wrap.marquee .stitle {
-  display: inline-block;
-  vertical-align: top; /* inline-block 默认基线对齐会让行高抖动 1px */
-  overflow: visible;
-  text-overflow: clip;
-  will-change: transform;
-  animation: sess-marquee var(--marquee-dur, 3s) linear 0.08s infinite alternate;
+/* 保持标题的块级盒子和行高不变，只让溢出的文字在外层裁剪区内平移。 */
+@media (prefers-reduced-motion: no-preference) {
+  .stitle-wrap.marquee { mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent); }
+  .stitle-wrap.marquee .stitle {
+    overflow: visible;
+    text-overflow: clip;
+    animation: sess-marquee var(--marquee-dur, 3s) linear infinite alternate;
+  }
 }
-/* 两端只停很短一下（各占 5%），悬停后几乎立刻开始滚 */
 @keyframes sess-marquee {
-  0%, 5% { transform: translateX(0); }
+  from { transform: translateX(0); }
   95%, 100% { transform: translateX(var(--marquee-x, 0px)); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stitle-wrap.marquee { mask-image: none; }
-  .stitle-wrap.marquee .stitle { animation: none; display: block; overflow: hidden; text-overflow: ellipsis; }
 }
 
 .sess.active .stitle { font-weight: 500; color: var(--text); }
@@ -702,9 +682,15 @@ function sessionMenu(e, s) {
 .sdir { font-size: var(--fs-xs); color: var(--text-3); flex: none; max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sinfo { font-size: var(--fs-xs); color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
+/* 默认的条数和时间与三个操作按钮共用等宽空间，避免悬停时省略号左右跳。 */
+.sess.saved { --action-size: 24px; }
+@media (hover: hover) {
+  .full-info .sess.saved .sinfo { min-width: calc(3 * var(--action-size)); }
+}
+.sess-action + .sess-action { margin-left: -8px; }
 .sess-action {
   display: none;
-  width: 24px;
+  width: var(--action-size);
   height: 24px;
   padding: 0;
   border: 0;

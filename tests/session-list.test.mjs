@@ -228,7 +228,7 @@ test('sidebar compensates for actual scrollbar width, including overlay scrollba
   assert.match(source, /ref="listElement"\s+class="list"/);
 });
 
-test('sidebar scrolling reveals the thumb and resets its idle timeout without changing its gutter', async (t) => {
+async function setupTimedSidebar(t) {
   const pending = new Map();
   let nextId = 0;
   const { state: s } = await setup(t, 'SidePanel.vue', { timers: {
@@ -238,17 +238,44 @@ test('sidebar scrolling reveals the thumb and resets its idle timeout without ch
     '../store.js': { S: {}, openSession() {}, newSession() {}, newSessionIn() {}, newTempSession() {}, deleteSession() {}, setSessionArchived() {}, setSessionStarred() {}, dirAllArchived: () => false, setDirArchived() {}, deleteDirSessions() {}, renameSession() {}, sessionStatus() {}, setSessionMode() {}, isFav() {} },
     '../settings.js': { UI: {}, view: {}, toggleSide() {}, closeDrawer() {}, openMenu() {} },
   } });
+  return { s, pending, latest: () => nextId };
+}
+
+test('session titles only scroll after dwelling on an overflowing row, and stop on exit or list scroll', async (t) => {
+  const { s, pending, latest } = await setupTimedSidebar(t);
+  const classes = new Set();
+  const txt = { scrollWidth: 240, style: { setProperty() {} } };
+  const wrap = { clientWidth: 120, querySelector: () => txt, classList: { add: k => classes.add(k), remove: k => classes.delete(k) } };
+  const row = { isConnected: true, getBoundingClientRect: () => ({}), querySelector: () => wrap };
+  const enter = () => s.onSessEnter({ currentTarget: row }, { file: 'session' });
+  enter();
+  assert.equal(classes.has('marquee'), false);
+  s.hideTip();
+  assert.equal(pending.size, 0, 'a quick pass must not leave a scheduled animation');
+  enter();
+  pending.get(latest()).callback();
+  assert.equal(classes.has('marquee'), true);
+  s.onListScroll();
+  assert.equal(classes.has('marquee'), false);
+  txt.scrollWidth = 80;
+  enter();
+  pending.get(latest()).callback();
+  assert.equal(classes.has('marquee'), false, 'a short title never scrolls');
+});
+
+test('sidebar scrolling reveals the thumb and resets its idle timeout without changing its gutter', async (t) => {
+  const { s, pending, latest } = await setupTimedSidebar(t);
   assert.equal(s.listScrolling.value, false);
   s.listElement.value = { offsetWidth: 272, clientWidth: 262 };
   s.syncListGutter();
   s.onListScroll();
   assert.equal(s.listScrolling.value, true);
   assert.equal(pending.size, 1);
-  const firstId = nextId;
+  const firstId = latest();
   s.onListScroll();
   assert.equal(pending.has(firstId), false, 'continued scrolling cancels the old hide timer');
   assert.equal(pending.size, 1);
-  const timer = pending.get(nextId);
+  const timer = pending.get(latest());
   assert.equal(timer.ms, 800);
   timer.callback();
   assert.equal(s.listScrolling.value, false);
