@@ -29,14 +29,32 @@ onUnmounted(() => window.removeEventListener('mousedown', onDown));
 </template>
 
 <style scoped>
-.floating-panel { position: absolute; z-index: 30; top: 58px; right: 8px; bottom: 8px; width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); overflow: hidden; user-select: none; }
-.floating-panel.low { top: 86px; }
-.floating-panel.inline { position: relative; inset: auto; width: 100%; min-height: 0; max-height: min(420px, 45vh); margin-bottom: 8px; overflow: auto; pointer-events: auto; }
-.panel-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; flex: none; color: var(--text-2); border-bottom: 1px solid var(--line-2); }
-.panel-title { font-weight: 600; color: var(--text); }
-.ib { width: 30px; height: 30px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.ib:hover { background: var(--active); color: var(--text); }
-.fp-enter-active, .fp-leave-active { transition: opacity 0.15s, transform 0.15s; }
-.fp-enter-from, .fp-leave-to { opacity: 0; transform: translateX(12px); }
-.inline.fp-enter-from, .inline.fp-leave-to { transform: translateY(8px); }
+.floating-panel {
+  position: absolute;
+  z-index: 30;
+  top: 54px;
+  right: 10px;
+  bottom: 10px;
+  width: min(340px, calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  background: var(--elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  user-select: none;
+}
+.floating-panel.low { top: 88px; }
+.floating-panel.inline { position: relative; inset: auto; width: 100%; min-height: 0; max-height: min(440px, 48vh); margin-bottom: 10px; border-radius: var(--r-xl); box-shadow: var(--shadow); overflow: hidden; pointer-events: auto; }
+.panel-head { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 8px 0 14px; flex: none; color: var(--icon); border-bottom: 1px solid var(--line-2); }
+.panel-title { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
+.ib { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--icon); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background 0.14s ease, color 0.14s ease; }
+.ib:hover { background: var(--hover); color: var(--icon-hover); }
+.fp-enter-active, .fp-leave-active { transition: opacity 0.18s ease, transform 0.2s var(--ease-out); }
+.fp-enter-from, .fp-leave-to { opacity: 0; transform: translateX(12px) scale(0.985); }
+.inline.fp-enter-from, .inline.fp-leave-to { transform: translateY(8px) scale(0.985); }
+@media (prefers-reduced-motion: reduce) {
+  .fp-enter-active, .fp-leave-active { transition: none; }
+}
 </style>

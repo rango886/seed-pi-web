@@ -36,7 +36,7 @@ export async function sessionRoots(extra = []) {
 // ---------- 缓存：file -> { size, mtimeMs, head, body } ----------
 // head: { id, cwd, created, parentSession }（header 不会变）
 // body: { offset, name, firstUser, messages }（offset = 已扫描到的字节位置，总在换行符之后）
-const CACHE_FILE = path.join(os.tmpdir(), 'seed-pi-web-sessions-cache-v2.json'); // v2：标题里去掉了 <attachments> 块
+const CACHE_FILE = path.join(os.tmpdir(), 'seed-pi-web-sessions-cache-v3.json'); // v3：附带模型、思考强度、用户轮次与大小
 const cache = new Map();
 try {
   const saved = JSON.parse(fsSync.readFileSync(CACHE_FILE, 'utf8'));
@@ -102,6 +102,7 @@ async function readHead(file) {
 
 const TYPE_RE = /^\{"type":"([^"]+)"/;
 const ROLE_RE = /"message":\{"role":"([^"]+)"/;
+const MODEL_RE = /"model":"([^"]+)"/;
 
 /** 处理一行（Buffer）。只看开头判断类型，需要内容时才完整解析 */
 function scanLine(line, body) {
@@ -123,13 +124,26 @@ function scanLine(line, body) {
   if (type === 'session_info') {
     const e = parse();
     if (e) body.name = e.name || null;
+  } else if (type === 'model_change') {
+    const e = parse();
+    if (e?.modelId) body.model = e.modelId;
+  } else if (type === 'thinking_level_change') {
+    const e = parse();
+    if (e?.thinkingLevel) body.thinkingLevel = e.thinkingLevel;
   } else if (type === 'message') {
     let role = ROLE_RE.exec(head)?.[1];
     if (!role) role = parse()?.message?.role;
     if (role === 'user' || role === 'assistant') body.messages++;
-    if (role === 'user' && !body.firstUser) {
-      const e = parse();
-      if (e) body.firstUser = titleOf(textOf(e.message?.content)).slice(0, 200);
+    if (role === 'user') {
+      body.userMessages = (body.userMessages || 0) + 1;
+      if (!body.firstUser) {
+        const e = parse();
+        if (e) body.firstUser = titleOf(textOf(e.message?.content)).slice(0, 200);
+      }
+    } else if (role === 'assistant') {
+      const tail = line.length > 800 ? line.subarray(line.length - 800).toString('utf8') : head;
+      const m = MODEL_RE.exec(tail)?.[1] || MODEL_RE.exec(head)?.[1];
+      if (m) body.model = m;
     }
   }
 }
@@ -137,7 +151,7 @@ function scanLine(line, body) {
 const CHUNK = 4 * 1024 * 1024;
 /** 从 body.offset 开始往后扫，扫到最后一个完整的行为止 */
 async function scanBody(file, size, prev) {
-  const body = prev ? { ...prev } : { offset: 0, name: null, firstUser: '', messages: 0 };
+  const body = prev ? { ...prev } : { offset: 0, name: null, firstUser: '', messages: 0, userMessages: 0, model: null, thinkingLevel: null };
   const fh = await fs.open(file, 'r');
   try {
     let pos = body.offset;
@@ -198,7 +212,7 @@ async function getEntry(file, deep) {
 }
 
 function toInfo(file, e) {
-  const b = e.body || { name: null, firstUser: '', messages: 0 };
+  const b = e.body || { name: null, firstUser: '', messages: 0, userMessages: 0, model: null, thinkingLevel: null };
   return {
     file,
     id: e.head.id,
@@ -208,6 +222,10 @@ function toInfo(file, e) {
     name: b.name,
     title: b.name || b.firstUser || '(空会话)',
     messages: b.messages,
+    userMessages: b.userMessages || 0,
+    model: b.model || null,
+    thinkingLevel: b.thinkingLevel || null,
+    size: e.size || 0,
     parentSession: e.head.parentSession,
   };
 }

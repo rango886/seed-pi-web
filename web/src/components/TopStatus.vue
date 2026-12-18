@@ -1,13 +1,10 @@
 <script setup>
 // 顶栏右侧的用量状态：格式照搬 pi 终端底栏
-// ↑输入 ↓输出 R缓存读 W缓存写 CH命中率 $花费 上下文%/窗口
-// 顶栏变窄时按优先级隐藏：先藏 ↑↓RW（p3），再藏 CH（p2），再藏花费（p1），上下文一直留着
 import { computed } from 'vue';
 import { S, compact, showSessionInfo, contextUsage } from '../store.js';
 
 const ctx = contextUsage;
 const ctxEmpty = computed(() => (S.stats?.contextEstimate ? '模型窗口未知，无法计算占比' : '暂无可用用量数据'));
-// 缓存命中率：直接从当前对话里最后一条带用量的回复算（pi 实时统计里不带这个数）
 const latestCacheHit = computed(() => {
   for (let i = S.messages?.length - 1; i >= 0; i--) {
     const u = S.messages[i]?.role === 'assistant' && S.messages[i].usage;
@@ -40,7 +37,6 @@ const items = computed(() => {
   });
   return out;
 });
-// 自己有动作（花费 / 上下文）就干自己的事；没动作的冒上去，让整条去打开会话详情
 function onItemClick(it, e) {
   if (!it.run) return;
   e.stopPropagation();
@@ -55,12 +51,25 @@ function onItemClick(it, e) {
 </template>
 
 <style scoped>
-.tstat { flex: none; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: var(--r-sm); font-size: 11.5px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer; }
-.tstat:hover { background: var(--active); }
+.tstat {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.tstat:hover { background: var(--hover); color: var(--text-2); }
 .tstat:hover .it { color: var(--text); }
 .it.warn, .tstat:hover .it.warn { color: var(--warn); }
 .it.danger, .tstat:hover .it.danger { color: var(--err); }
-/* 顶栏（.top 是 container）变窄时按优先级收起 */
 @container topbar (max-width: 820px) { .p3 { display: none; } }
 @container topbar (max-width: 640px) { .p2 { display: none; } }
 @container topbar (max-width: 480px) { .p1 { display: none; } }

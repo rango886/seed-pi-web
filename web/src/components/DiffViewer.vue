@@ -3,6 +3,7 @@ import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { S, openFile, openDiff, loadFile } from '../store.js';
 import { diffNames } from '../git.js';
 import SelectMenu from './SelectMenu.vue';
+import Icon from './Icon.vue';
 
 const modeDescriptions = { staged: '上次提交 → 暂存区', working: '暂存区 → 工作区', head: '上次提交 → 工作区' };
 const modeOptions = Object.entries(diffNames).map(([value, label]) => ({ value, label, description: modeDescriptions[value] }));
@@ -62,8 +63,8 @@ onUnmounted(() => observer?.disconnect());
       <button class="btn sm" @click="openFile(tab.path)">文件</button>
       <SelectMenu :model-value="tab.mode" :options="modeOptions" label="对比范围" :disabled="S.activeTab !== tab.id" @update:model-value="openDiff(tab.path, { cwd: tab.cwd, mode: $event })" />
       <button class="btn sm" :disabled="narrow" @click="split = !split">{{ sideBySide ? '合并显示' : '并排显示' }}</button>
-      <button class="btn sm" title="上一个修改区块" :disabled="!sections.length" @click="jump(-1)">↑</button>
-      <button class="btn sm" title="下一个修改区块" :disabled="!sections.length" @click="jump(1)">↓</button>
+      <button class="btn sm" title="上一个修改区块" :disabled="!sections.length" @click="jump(-1)"><Icon name="chevron-up" :size="14" /></button>
+      <button class="btn sm" title="下一个修改区块" :disabled="!sections.length" @click="jump(1)"><Icon name="chevron-down" :size="14" /></button>
       <button class="btn sm" :disabled="tab.loading" @click="loadFile(tab)">{{ tab.loading ? '加载中…' : '刷新' }}</button>
     </div>
     <div v-if="d?.oldLabel" class="diff-labels"><span>{{ d.oldLabel }} · {{ d.oldPath }}</span><span>{{ d.newLabel }} · {{ d.path }}</span></div>
@@ -100,9 +101,9 @@ onUnmounted(() => observer?.disconnect());
 
 <style scoped>
 .diff-viewer { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
-.diff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.diff-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line-2); font-size: var(--fs-sm); }
 .path { flex: 1; min-width: 120px; color: var(--text-2); }
-.diff-labels { display: flex; gap: 12px; padding: 6px 14px; color: var(--text-2); font-size: var(--fs-xs); border-bottom: 1px solid var(--line); }
+.diff-labels { display: flex; gap: 12px; padding: 6px 14px; color: var(--text-2); font-size: var(--fs-xs); border-bottom: 1px solid var(--line-2); }
 .diff-labels span { flex: 1; overflow-wrap: anywhere; }
 .diff-content { flex: 1; min-height: 0; overflow: auto; }
 .pad { padding: 20px; }

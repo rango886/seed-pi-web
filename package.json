@@ -46,6 +46,7 @@
     "concurrently": "^10.0.6",
     "dompurify": "^3.4.17",
     "highlight.js": "^11.12.0",
+    "lucide": "^1.94.0",
     "marked": "^18.1.2",
     "pele": "^1.13.0",
     "temml": "^0.14.0",

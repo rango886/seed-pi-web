@@ -24,7 +24,7 @@ async function loadRenderMarkdown() {
   await util.link(async (name) => {
     if (name === './api.js') return synthetic({ rawUrl: (p) => `/api/fs/raw?path=${encodeURIComponent(p)}` });
     if (name === 'dompurify') return synthetic({ default: { addHook: noop, sanitize: (html) => html } });
-    return synthetic(await import(name));
+    return synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name));
   });
   await util.evaluate();
   return util.namespace.renderMarkdown;

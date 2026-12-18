@@ -125,28 +125,24 @@ function onEnter() {
 </template>
 
 <style scoped>
-/* 整块贴在对话区右边（让开滚动条），竖直方向稍微偏上，避开底下的输入框 */
-.outline { position: absolute; top: 42%; right: calc(var(--sb, 0px) + 2px); transform: translateY(-50%); z-index: 6; padding: 10px 8px; }
-.rail { position: relative; width: 18px; min-height: 24px; opacity: 0.55; transition: opacity 0.15s; }
+.outline { position: absolute; top: 42%; right: calc(var(--sb, 0px) + 4px); transform: translateY(-50%); z-index: 6; padding: 10px 8px; }
+.rail { position: relative; width: 18px; min-height: 24px; opacity: 0.5; transition: opacity 0.15s ease; }
 .outline:hover .rail { opacity: 1; }
-/* 一条横线 = 一个问题；当前的那条变长、变成强调色 */
-.tick { position: absolute; right: 0; width: 10px; height: 2px; margin-top: -1px; border-radius: 2px; background: var(--text-3); transition: width 0.15s, background 0.15s; }
-.tick.on { width: 18px; background: var(--accent); }
+.tick { position: absolute; right: 0; width: 10px; height: 2px; margin-top: -1px; border-radius: 2px; background: var(--text-3); transition: width 0.15s var(--ease-out), background 0.15s; }
+.tick.on { width: 18px; background: var(--text); }
 
-/* 悬停才出现的问题列表：从竖条左边浮出来 */
 .list {
   position: absolute; right: 100%; top: 50%; transform: translate(6px, -50%);
   width: 300px; max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow);
+  padding: 6px; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
   opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity 0.15s, transform 0.15s, visibility 0s linear 0.15s;
+  transition: opacity 0.15s ease, transform 0.16s var(--ease-out), visibility 0s linear 0.15s;
 }
 .outline:hover .list { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(0, -50%); transition-delay: 0.08s, 0.08s, 0s; }
-.item { display: flex; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; cursor: pointer; color: var(--text-2); font: inherit; font-size: var(--fs-sm); line-height: 1.45; }
+.item { display: flex; gap: 8px; width: 100%; padding: 7px 9px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; cursor: pointer; color: var(--text-2); font: inherit; font-size: var(--fs-sm); line-height: 1.45; transition: background 0.12s ease, color 0.12s ease; }
 .item:hover { background: var(--hover); color: var(--text); }
-.item.on { color: var(--accent-text); background: var(--accent-softer, var(--hover)); }
+.item.on { color: var(--text); background: var(--active-pill); font-weight: 500; }
 .no { flex: none; min-width: 1.4em; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; }
-/* 长问题只显示两行，超出用省略号；超长的一个“单词”（URL、路径）也要能断开 */
 .txt { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; word-break: break-word; overflow-wrap: anywhere; }
 @media (max-width: 768px), (hover: none) {
   .outline { display: none; }

@@ -13,9 +13,12 @@ test('new session lives in the sidebar before the directory picker, and the comp
   assert.ok(!template.includes('newSession'), 'the composer bar no longer hosts new session');
   assert.ok(!template.includes('<DirectoryMenu'), 'the composer bar no longer hosts the directory picker');
   const sidebar = (await load('SidePanel.vue')).template.content;
-  // 新会话按钮（图标 + 文案）在侧栏 actions 行里，紧跟目录选择器
-  assert.match(sidebar, /@click="newHere"><Icon name="newchat"[^>]*\/><span class="ellipsis">当前<\/span><\/button>\s*<DirectoryMenu v-if="UI\.dirShow" @select="closeDrawer" \/>/);
-  assert.ok(sidebar.indexOf('@click="newHere"') < sidebar.indexOf('class="search"'), 'new session sits above the session list');
+  // 侧栏顶部竖向快捷操作：当前目录 / 临时对话 / 选择目录
+  assert.match(sidebar, /@click="newHere">\s*<Icon name="newchat"[^>]*\/>\s*<span class="ellipsis">当前目录<\/span>\s*<\/button>/);
+  assert.match(sidebar, /@click="newTemp">\s*<Icon name="tempchat"[^>]*\/>\s*<span class="ellipsis">临时对话<\/span>\s*<\/button>/);
+  assert.match(sidebar, /<DirectoryMenu v-if="UI\.dirShow" @select="closeDrawer" \/>/);
+  assert.ok(sidebar.indexOf('@click="newHere"') < sidebar.indexOf('@click="newTemp"'));
+  assert.ok(sidebar.indexOf('@click="newTemp"') < sidebar.indexOf('<DirectoryMenu'));
   assert.ok(!sidebar.includes('class="modes"'));
   assert.match(sidebar, /<SessionDisplayMenu[^>]*@mode-change="setSessionMode"/);
 });

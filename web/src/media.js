@@ -5,25 +5,14 @@
 // 不管是 markdown 的 ![](a.mp4)、模型手写的 <video src>，还是文件标签页里的播放器，都走这一套。
 // 想保留原生控件的元素加 data-native 就不会被接管。
 
-const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
-// 线条图标：24 单位画布，描边 1.8，圆头圆角，和 Icon.vue 一个风格
-const svg = (d, cls, size = 16) =>
-  `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" ${STROKE} aria-hidden="true"><path d="${d}"/></svg>`;
-const P = {
-  vol: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
-  mute: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5',
-  fs: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
-  unfs: 'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5',
-  down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
-};
-// 实心的播放三角 / 暂停条另外画：它们只有斜边和直角，用上面那套描边路径会糊。
-// 这里换成 16 单位的小画布，坐标全是整数，渲染尺寸只取 16 / 32（1:1 和 2:1 整倍），
-// 斜边就不会落到半个像素上——小尺寸下也就不会有锯齿。
-// 居中按三角形的**重心**算：左边长 10、顶点在 (14,8)，重心正好是 (8,8)。
-// 如果按外框（8.5~19）居中，三角形看起来会偏左。
-const solid = (d, cls, size) => `<svg class="${cls}" viewBox="0 0 16 16" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
-const I_PLAY = (size = 16) => solid('M5 3v10l9-5z', 'i-play', size);
-const I_PAUSE = (size = 16) => solid('M4 3h3v10H4zM9 3h3v10H9z', 'i-pause', size);
+import { iconSvg } from './icons.js';
+
+// 图标统一走 icons.js（Lucide），和 Icon.vue 同一份数据、同一套描边
+const svg = (name, cls, size = 16) => iconSvg(name, { size, cls });
+const P = { vol: 'volume', mute: 'mute', fs: 'fullscreen', unfs: 'exit-fullscreen', down: 'download' };
+// 播放 / 暂停按惯例用实心（icons.js 的 SOLID 里），圆角和其它图标一致
+const I_PLAY = (size = 16) => svg('play', 'i-play', size);
+const I_PAUSE = (size = 16) => svg('pause', 'i-pause', size);
 const btn = (act, inner, title) => `<button type="button" class="mp-btn" data-act="${act}" title="${title}" aria-label="${title}">${inner}</button>`;
 const PLAY_BTN = (cls = '') =>
   `<button type="button" class="mp-btn mp-play ${cls}" data-act="play" title="播放 / 暂停（空格）" aria-label="播放 / 暂停">` +

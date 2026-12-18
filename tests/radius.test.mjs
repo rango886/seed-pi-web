@@ -11,34 +11,35 @@ function rule(css, selector) {
   return match[1];
 }
 
-test('all UI radius aliases use the global value and themes cannot multiply it', async () => {
-  const [base, github, pi] = await Promise.all([read('style.css'), read('github.css'), read('pi.css')]);
-  for (const name of ['xs', 'sm', 'md', 'lg', 'xl', 'pill', 'bubble']) {
-    const declaration = `--r-${name}: var(--r);`;
-    assert.ok(base.includes(declaration), declaration);
-    assert.doesNotMatch(github + pi, new RegExp('--r-' + name + ':'));
-  }
-  assert.doesNotMatch(base + github + pi, /--r-[\w-]+:\s*calc\(var\(--r\)\s*\*/);
-  assert.match(base, /--r-inner: max\(0px, calc\(var\(--r\) - 1px\)\)/);
-  assert.match(base, /--r-inset: max\(0px, calc\(var\(--r\) - 2px\)\)/);
+test('Codex radius hierarchy derives proportionally from global --r and collapses cleanly at zero', async () => {
+  const [base, github] = await Promise.all([read('style.css'), read('github.css')]);
+  assert.match(base, /--r-xs: calc\(var\(--r\) \* 0\.6\);/);
+  assert.match(base, /--r-sm: calc\(var\(--r\) \* 0\.8\);/);
+  assert.match(base, /--r-md: var\(--r\);/);
+  assert.match(base, /--r-lg: calc\(var\(--r\) \* 1\.4\);/);
+  assert.match(base, /--r-xl: calc\(var\(--r\) \* 2\);/);
+  assert.match(base, /--r-bubble: calc\(var\(--r\) \* 1\.8\);/);
+  assert.match(base, /--r-pill: 9999px;/);
+  assert.match(base, /--r-inner: max\(0px, calc\(var\(--r-md\) - 1px\)\)/);
+  assert.match(base, /--r-inset: max\(0px, calc\(var\(--r-sm\) - 2px\)\)/);
+  assert.doesNotMatch(github, /--r-[\w-]+:/);
 });
 
-test('buttons, popups, message bubbles and pi Markdown use adjustable rather than fixed or circular corners', async () => {
-  const [base, composer, chat, settings, picker, lightbox, message, pi, directory] = await Promise.all([
+test('buttons, popups, modals and message bubbles use Codex radius tokens consistently', async () => {
+  const [base, composer, chat, picker, lightbox, message, directory] = await Promise.all([
     read('style.css'), read('components/Composer.vue'), read('components/ChatView.vue'),
-    read('components/Settings.vue'), read('components/DirPicker.vue'), read('components/Lightbox.vue'),
-    read('components/MessageItem.vue'), read('pi.css'), read('components/DirectoryMenu.vue'),
+    read('components/DirPicker.vue'), read('components/Lightbox.vue'),
+    read('components/MessageItem.vue'), read('components/DirectoryMenu.vue'),
   ]);
   for (const [css, selectors] of [
     [base, ['.btn', '.input', '.modal', '.pop', '.switch', '.mp-video .mp-big', '.mp-audio .mp-round']],
     [composer, ['.box', '.ibtn', '.chip', '.round', '.att .x']],
-    [chat, ['.tobottom']], [settings, ['.sw']], [picker, ['.favdel']], [lightbox, ['.lb-nav']],
+    [chat, ['.tobottom']], [picker, ['.favdel']], [lightbox, ['.lb-nav']],
   ]) {
     for (const selector of selectors) assert.match(rule(css, selector), /border-radius: var\(--r(?:-[\w-]+)?\)/);
   }
   assert.doesNotMatch(message, /border-top-right-radius:/);
   assert.match(rule(message, '.bubble'), /border-radius: var\(--r-bubble\)/);
-  assert.doesNotMatch(pi, /border-radius:\s*[1-9]\d*px/);
   for (const css of [composer, message]) {
     assert.match(rule(css, '.att .aline'), /border-radius: 0 0 var\(--r-inner\) var\(--r-inner\)/);
   }

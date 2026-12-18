@@ -149,9 +149,9 @@ async function copyMarkdown(text, i) {
           </template>
         </span>
         <template v-if="m._entryId && !S.detached && node?.versions.length > 1">
-          <button type="button" :disabled="branchDisabled || versionIndex <= 0" aria-label="上一个提问版本" @click="switchVersion(m, -1)">‹</button>
+          <button type="button" :disabled="branchDisabled || versionIndex <= 0" aria-label="上一个提问版本" @click="switchVersion(m, -1)"><Icon name="chevron-left" :size="14" /></button>
           <span class="version-count" title="此处分叉的提问版本">{{ versionIndex + 1 }} / {{ node.versions.length }}</span>
-          <button type="button" :disabled="branchDisabled || versionIndex >= node.versions.length - 1" aria-label="下一个提问版本" @click="switchVersion(m, 1)">›</button>
+          <button type="button" :disabled="branchDisabled || versionIndex >= node.versions.length - 1" aria-label="下一个提问版本" @click="switchVersion(m, 1)"><Icon name="chevron" :size="14" /></button>
         </template>
       </div>
     </div>
@@ -234,24 +234,22 @@ async function copyMarkdown(text, i) {
 .me .col { align-items: flex-end; }
 .ai .col { align-items: flex-start; }
 
-.bubble { border-radius: var(--r-bubble); padding: calc(var(--sp2) + 2px) var(--pad-x); line-height: var(--lh); max-width: 100%; }
-.me-bubble { background: var(--bubble-me); color: var(--bubble-me-text); border: 1px solid var(--bubble-me-border, transparent); max-width: min(80%, 720px); padding: calc(var(--sp2) - 1px) calc(var(--pad-x) - 2px); font-size: var(--fs-user); line-height: 1.6; }
-/* 正文上下都多留些空间，和前后的思考/工具块拉开距离；工具块之间仍保持紧凑 */
-/* align-self: stretch：正文铺满整栏，里面的代码块、图、表格才能真正两边填满（否则这块会缩到最长那行文字那么宽） */
+.bubble { border-radius: var(--r-bubble); padding: 10px 16px; line-height: var(--lh); max-width: 100%; }
+.me-bubble { background: var(--bubble-me); color: var(--bubble-me-text); border: 0; max-width: min(80%, 720px); padding: 11px 16px; font-size: var(--fs-user); line-height: 1.6; }
 .ai-text { align-self: stretch; min-width: 0; display: flex; flex-direction: column; margin-block: var(--sp3) 0; }
 .ai-bubble { align-self: stretch; min-width: 0; background: none; border: 0; box-shadow: none; padding: 0 var(--pad-x); }
 .ai-actions { align-self: flex-start; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 26px; padding: 4px var(--pad-x) 0; color: var(--text-3); font-size: var(--fs-xs); opacity: 0; transition: opacity 0.12s; }
 .ai-actions:hover, .ai-actions:focus-within, .ai-actions.copied { opacity: 1; }
-.ai-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: -5px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; }
+.ai-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: -5px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; transition: background 0.12s, color 0.12s; }
 .ai-actions button:hover { background: var(--hover); color: var(--text); }
-.ai-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ai-actions button:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 1px; }
 .ai-actions button.done, .ai-actions button.done:hover { color: var(--ok); }
-.user-actions { display: flex; align-items: center; gap: 3px; min-height: 24px; color: var(--text-3); font-size: var(--fs-xs); opacity: 0; }
+.user-actions { display: flex; align-items: center; gap: 3px; min-height: 24px; color: var(--text-3); font-size: var(--fs-xs); opacity: 0; transition: opacity 0.12s; }
 .me:hover .user-actions, .me:focus-within .user-actions, .user-actions.versions { opacity: 1; }
 .hover-actions { display: inline-flex; align-items: center; gap: 3px; opacity: 0; }
 .me:hover .hover-actions, .me:focus-within .hover-actions { opacity: 1; }
 .user-actions .meta { margin-right: 4px; }
-.user-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; }
+.user-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; padding: 4px; cursor: pointer; font: inherit; transition: background 0.12s, color 0.12s; }
 .user-actions button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .user-actions button:disabled { opacity: 0.4; cursor: default; }
 .version-count { font-variant-numeric: tabular-nums; }
@@ -260,40 +258,34 @@ async function copyMarkdown(text, i) {
 .imgs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .imgs img { height: 160px; max-height: 160px; width: auto; max-width: 260px; object-fit: scale-down; border-radius: var(--r-md); display: block; cursor: zoom-in; }
 .imgs img.lazy-pending { width: 160px; height: 160px; }
-/* 消息里带的附件：和输入框上面那一排长得一样（中间是类型、底部一条淡色横条放图标 + 名字），
-   只是不能拖、不能删 */
+.imgs img.lazy-error { width: 200px; height: 104px; max-width: 100%; cursor: default; }
 .atts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: flex-start; }
 .atts:last-child { margin-bottom: 0; }
-.att { display: inline-flex; align-items: center; height: 72px; max-width: 260px; padding: 0; border-radius: var(--r-md); background: color-mix(in srgb, var(--panel) 86%, transparent); color: var(--text-2); border: 1px solid var(--line-2); }
-/* 气泡始终是浅底，附件也用浅色卡片和黑字，不继承深色主题的浅字 / 深底。 */
-.me-bubble .att { --panel: color-mix(in srgb, var(--bubble-me) 55%, white); --text-2: var(--bubble-me-text); --line-2: var(--bubble-me-border); }
+.att { display: inline-flex; align-items: center; height: 70px; max-width: 260px; padding: 0; border-radius: var(--r-md); background: var(--panel); color: var(--text-2); border: 1px solid var(--line); }
 .att.link { cursor: pointer; }
-.att.link:hover { border-color: var(--text-3); }
-/* 图片附件跟输入框里一个样：只露一张缩略图，文件名和编号都在悬停浮层里 */
-.att.img { width: 72px; height: 72px; gap: 0; background: transparent; border-color: transparent; }
-.att.img:hover { border-color: var(--line-2); }
+.att.link:hover { border-color: var(--line-strong); }
+.att.img { width: 70px; height: 70px; gap: 0; background: transparent; border-color: transparent; }
+.att.img:hover { border-color: var(--line); }
 .att.img .pic { flex: none; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; border: 1px solid var(--line-2); display: block; }
 .att .atxt { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; }
 .att .ameta { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); line-height: 1.25; color: var(--text-2); }
-.att .aline { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 10px 5px; border-radius: 0 0 var(--r-inner) var(--r-inner); background: var(--accent-soft); font-size: 11px; line-height: 1.3; color: var(--text-2); }
+.att .aline { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 10px 5px; border-radius: 0 0 var(--r-inner) var(--r-inner); background: var(--hover); font-size: 11px; line-height: 1.3; color: var(--text-2); }
 .att .aname { min-width: 0; }
 
 .errbox { margin: 0 var(--pad-x); background: var(--err-bg); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); border-radius: var(--r-md); padding: 8px var(--pad-x); white-space: pre-wrap; font-size: var(--fs-sm); }
 .note-sm { padding: 0 var(--pad-x); font-size: var(--fs-xs); color: var(--text-3); }
-/* 悬停操作行时显示的模型/用量/时间 */
 .meta { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
-/* 卡片类：shell、系统消息 */
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .shell { margin: 0 0 var(--sp5); }
 .card-head { padding: var(--sp2) var(--pad-x); font-size: var(--fs-sm); }
-.dollar { color: var(--accent-text); font-weight: 700; font-family: var(--font-code); }
+.dollar { color: var(--text-2); font-weight: 600; font-family: var(--font-code); }
 .badge { font-size: var(--fs-xs); padding: 0 8px; border-radius: var(--r-pill); background: var(--hover); line-height: 20px; flex: none; }
-.out { margin: 0; padding: var(--sp2) var(--pad-x); max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: var(--fs-code); font-family: var(--font-code); background: var(--code-bg); border-top: 1px solid var(--line); line-height: 1.55; }
+.out { margin: 0; padding: var(--sp2) var(--pad-x); max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: var(--fs-code); font-family: var(--font-code); background: var(--code-bg); border-top: 1px solid var(--line-2); line-height: 1.55; }
 .sys { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 var(--sp5); }
-.sys-pill { border: 0; cursor: pointer; background: var(--active); color: var(--text-2); font-size: var(--fs-xs); padding: 4px 12px; border-radius: var(--r-pill); display: inline-flex; gap: 8px; }
-.sys-pill:hover { color: var(--text); }
-.caret { color: var(--accent-text); }
+.sys-pill { border: 0; cursor: pointer; background: var(--hover); color: var(--text-2); font-size: var(--fs-xs); padding: 5px 12px; border-radius: var(--r-pill); display: inline-flex; gap: 8px; transition: background 0.12s, color 0.12s; }
+.sys-pill:hover { background: var(--active); color: var(--text); }
+.caret { color: var(--text-3); }
 .sys-card { width: 100%; padding: var(--sp3) var(--pad-x); }
 .sys-card.out { padding: var(--sp2) var(--pad-x); }
 .sys-tag { font-size: var(--fs-xs); color: var(--text-3); margin-bottom: 6px; }

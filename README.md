@@ -180,7 +180,8 @@ Browser (Vue 3) ──WebSocket──▶ server/index.js ──stdin/stdout JSON
 | `conversation.js` | Pure functions for session tree parsing, stable entry IDs, prompt version grouping, branch cursors, and path/session statistics |
 | `extensions/conversation.js` | Loaded via `pi` CLI flags to expose `ctx.navigateTree()`, branch labeling, and model/thinking restoration over RPC |
 | `context-usage.js` | Offline context window estimation from JSONL branches, compaction summaries, and latest valid usage records |
-| `models.js` | Reads `pi`'s local model catalog and thinking levels directly without spawning extra subprocesses or network requests |
+| `models.js` | Uses the installed Pi SDK to read the model catalog, defaults and thinking levels without spawning extra subprocesses or network requests |
+| `resources.js` | Previews context files, skills and extension entries via the Pi SDK without running extensions or installing packages. Click a file or category on the welcome screen to open one or multiple tabs |
 | `sessions.js` | Scans `~/.pi/agent/sessions/**/*.jsonl` for metadata and builds lazy session snapshots |
 | `git.js` | Read-only Git CLI wrapper (`porcelain=v2 -z`), repository status caching, and staged/unstaged/HEAD text diffs (up to 2 MB; no external diff/textconv execution) |
 | `downloads.js` | Streams temporary directory ZIP archives (`yazl`) excluding `.git` and symlinks, with optional dependency exclusion and 1 GB / 20,000-entry limits |

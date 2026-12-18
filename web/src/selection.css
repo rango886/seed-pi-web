@@ -1,15 +1,13 @@
-/* 最后加载：选中态跨主题统一使用用户气泡的浅底和深字。
-   不改普通悬停、状态指示灯、Git 标记、色板和危险按钮的语义颜色。 */
+/* 最后加载：所有激活态 / 选中态 / 菜单高亮统一使用 Codex 中性灰，无任何彩色主题色 */
 :root {
-  --selection-bg: var(--bubble-me);
-  --selection-text: var(--bubble-me-text);
+  --selection-bg: var(--active-pill);
+  --selection-text: var(--text);
 }
 
-/* 子菜单不能继承父菜单选中后的深字，否则深色主题下未选中的条目会看不清。 */
-:root[data-ui] .ctxmenu .mi { color: var(--text); }
-:root[data-ui] .ctxmenu .mi.danger { color: var(--err); }
+.ctxmenu .mi { color: var(--text); }
+.ctxmenu .mi.danger { color: var(--err); }
 
-:root[data-ui] :is(
+:is(
   .sess.active,
   .dirhead.active,
   .sel.active,
@@ -30,31 +28,31 @@
   .lv.cur,
   .item.active,
   .node.active,
-  .seg button.on,
-  .style.on,
-  .outline .item.on,
-  /* 菜单中鼠标悬停 / 键盘聚焦的条目，也沿用同一种高亮。 */
-  .ctxmenu .mi:not(.dis):is(:hover, .open),
-  .select-option:is(:hover, :focus-visible),
-  .display-menu .option:is(:hover, :focus-visible),
-  .directory-menu .entry:is(:hover, :focus-visible),
-  .think-pop .lv:hover
+  .outline .item.on
 ) {
   background: var(--selection-bg);
   color: var(--selection-text);
 
-  /* 只调整条目自己的文字和图标，不把颜色传进弹出的子菜单。 */
-  & > :is(.stitle, .sinfo, .sdir, .archive-mark, .arrow, .icon, .gcount, .key, .path, .dim, .cmd, .args, .desc, .src, .tag, .sty-name, .astate, .caret, .x, .no),
+  & > :is(.stitle, .arrow, .icon, .key, .path, .cmd, .args, .sty-name, .astate, .caret, .x, .no),
   & > :is(.sess-action, .dir-new, .kill):not(:hover),
-  & > .grow .prov,
-  & > .entry-text small,
-  & > .amain :is(.aname, .apath),
-  & > .node :is(.node-label, small) {
+  & > .amain .aname {
     color: var(--selection-text);
   }
 
   &.danger { color: var(--err); }
 }
 
-:root[data-ui] .dirhead.active { font-weight: 600; }
-:root[data-ui] .dirhead.active .gcount { background: rgb(0 0 0 / 8%); }
+/* 菜单项悬停 / 键盘聚焦：轻柔中性灰 */
+:is(
+  .ctxmenu .mi:not(.dis):is(:hover, .open),
+  .select-option:is(:hover, :focus-visible),
+  .display-menu .option:is(:hover, :focus-visible),
+  .directory-menu .entry:is(:hover, :focus-visible),
+  .think-pop .lv:hover
+) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ctxmenu .mi.danger:not(.dis):hover { color: var(--err); }
+.dirhead.active { font-weight: 500; }

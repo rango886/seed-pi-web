@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { UI } from '../settings.js';
 import { useBlockDisplay } from '../block-display.js';
+import Icon from './Icon.vue';
 
 const props = defineProps({ block: Object, streaming: Boolean });
 const { open, toggle } = useBlockDisplay(() => UI.thinkingDisplay);
@@ -26,7 +27,7 @@ watch(
       <span class="blk-chip">Thinking{{ block.redacted ? ' (hidden)' : '' }}</span>
       <span v-if="!open && !streaming && preview" class="ellipsis grow blk-sum think-prev" :title="preview">{{ preview }}</span>
       <span v-if="streaming" class="spin" />
-      <svg class="blk-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6" /></svg>
+      <Icon class="blk-chev" name="chevron" :size="14" />
     </div>
     <div v-if="!open && livePreview" ref="tailEl" class="blk-body prose thinking-tail">{{ livePreview }}</div>
     <div v-if="open && text" class="blk-body prose thinking-text">{{ text }}</div>

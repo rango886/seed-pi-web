@@ -1,70 +1,33 @@
 <script setup>
-// 统一的线性图标，name 对应下面的路径
-defineProps({ name: String, size: { type: [Number, String], default: 18 } });
-const P = {
-  pi: 'M4 6h16M8 6 7 18M16 6v9c0 2 1 3 3 3h1',
-  plus: 'M12 5v14M5 12h14',
-  minus: 'M5 12h14',
-  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
-  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
-  newchat: 'M12 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-6M18.4 2.6a2 2 0 0 1 3 3L12 15l-4 1 1-4z',
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  folderplus: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6',
-  terminal: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 10l3 2-3 2M13 15h4',
-  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  sidebar: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16',
-  trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
-  copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
-  model: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
-  bulb: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z',
-  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
-  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
-  keyboard: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
-  branch: 'M10 3h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 16h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1zM16 16h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1zM12 8v4M6 16v-4h12v4',
-  branching: 'M9 6h11M13 12h7M13 18h7M4 6v12h5M4 12h5',
-  fork: 'M5 4v16M5 12h15M16 8l4 4-4 4',
-  export: 'M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4',
-  compress: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
-  close: 'M6 6l12 12M18 6L6 18',
-  download: 'M12 3v13M7 11l5 5 5-5M4 20h16',
-  chevron: 'M9 6l6 6-6 6',
-  caret: 'M6 9.5l6 6 6-6',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  power: 'M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0',
-  link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
-  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
-  image: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 17l5.5-5.5 3.5 3.5M12.5 14.5l2.5-2.5 6 6M8.5 9.5h.01',
-  code: 'M9 7l-5 5 5 5M15 7l5 5-5 5',
-  data: 'M9 3.5c-1.7 0-2.5.9-2.5 2.5v2.2c0 1.4-.9 2.4-2 3 1.1.6 2 1.6 2 3V17c0 1.6.8 2.5 2.5 2.5M15 3.5c1.7 0 2.5.9 2.5 2.5v2.2c0 1.4.9 2.4 2 3-1.1.6-2 1.6-2 3V17c0 1.6-.8 2.5-2.5 2.5',
-  doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M8.5 12.5h7M8.5 16.5h4.5',
-  archive: 'M4 8.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 5.5h18v3H3zM11 12h2v2.5h-2z',
-  unarchive: 'M4 8.5v10.5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8.5M3 5.5h18v3H3zM12 17v-6M9 14l3-3 3 3',
-  media: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM10 9l5 3-5 3z',
-  lock: 'M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM8 11V8a4 4 0 0 1 8 0v3',
-  at: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1',
-  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
-  // 临时会话：和 newchat 同样大小、同样圆角的方框，里面一个钟表指针
-  tempchat: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM12 7.5V12l3 2',
-  sort: 'M4 6h16M4 12h10M4 18h4',
-  sliders: 'M4 7h4M12 7h8M4 17h8M16 17h4M8 4v6M12 4v6M8 4h4M8 10h4M12 14v6M16 14v6M12 14h4M12 20h4',
-  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
-  cpu: 'M7 7h10v10H7zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3',
-  down: 'M12 5v14M5 12l7 7 7-7',
-  expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
-  collapse: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
-  globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
-  chart: 'M4 20h16M7 16v-4M12 16V7M17 16v-7',
-  star: 'M12 3.4l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
-  closeall: 'M8 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM4 16V5a1 1 0 0 1 1-1h11M11 12l5 5M16 12l-5 5',
-};
+// 统一图标组件：数据来自 Lucide（见 ../icons.js），全站同一套网格、圆角、描边。
+import { computed, h } from 'vue';
+import { iconNode, strokeFor, SOLID } from '../icons.js';
+
+const props = defineProps({
+  name: String,
+  size: { type: [Number, String], default: 18 },
+  // 线宽（屏幕像素），默认 1.5；个别需要更醒目的地方（比如发送按钮）可以调粗
+  weight: { type: Number, default: 1.5 },
+});
+
+const children = computed(() => (iconNode(props.name) || []).map(([tag, attrs]) => h(tag, attrs)));
+const Shape = () => children.value;
 </script>
 
 <template>
-  <svg :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor" :stroke-width="name === 'more' ? 3.2 : name === 'fork' ? 2 : 1.8" :stroke-linecap="name === 'fork' ? 'square' : 'round'" :stroke-linejoin="name === 'fork' ? 'miter' : 'round'" class="icon">
-    <path :d="P[name] || ''" />
+  <svg
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    :fill="SOLID.has(name) ? 'currentColor' : 'none'"
+    stroke="currentColor"
+    :stroke-width="strokeFor(size, weight)"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    class="icon"
+  >
+    <Shape />
   </svg>
 </template>
 

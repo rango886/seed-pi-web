@@ -150,12 +150,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.cnt { font-size: 11px; background: var(--active); padding: 0 6px; border-radius: var(--r-pill); color: var(--text-2); }
-.ib { width: 30px; height: 30px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.ib:hover { background: var(--active); color: var(--text); }
+.cnt { font-size: 11px; background: var(--hover); padding: 0 6px; border-radius: var(--r-pill); color: var(--text-2); }
+.ib { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--icon); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background 0.14s ease, color 0.14s ease; }
+.ib:hover { background: var(--hover); color: var(--icon-hover); }
 .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sub { font-size: var(--fs-xs); color: var(--text-3); padding: 8px 14px 4px; flex: none; }
-.list { flex: 1; overflow-y: auto; padding: 2px 8px 12px; }
+.list { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
 .file-sections { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .file-sections.split { display: grid; }
 .git-section.expanded { flex: 1; }
@@ -163,27 +163,24 @@ onUnmounted(() => {
 .files-section.collapsed { flex: none; }
 .tree { padding: 2px 6px 12px; min-height: 0; }
 .files-splitter { position: relative; cursor: row-resize; touch-action: none; outline: none; }
-.files-splitter::after { content: ''; position: absolute; inset: 3px 0; background: var(--line); transition: background .12s; }
-.files-splitter:hover::after, .files-splitter:focus-visible::after, .resizing .files-splitter::after { inset: 2px 0; background: var(--accent); }
-.files-heading { display: flex; align-items: center; gap: 6px; flex: none; border: 0; background: transparent; color: var(--text-2); text-align: left; padding: 7px 14px 4px; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
-.fold-icon { color: var(--text-3); transition: transform 0.15s; }
+.files-splitter::after { content: ''; position: absolute; inset: 3px 0; background: var(--line-2); transition: background .12s; }
+.files-splitter:hover::after, .files-splitter:focus-visible::after, .resizing .files-splitter::after { inset: 2px 0; background: var(--line-strong); }
+.files-heading { display: flex; align-items: center; gap: 6px; flex: none; border: 0; background: transparent; color: var(--text-2); text-align: left; padding: 7px 14px 4px; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+.fold-icon { color: var(--text-3); transition: transform 0.15s var(--ease-out); }
 .fold-icon.open { transform: rotate(90deg); }
-.packing { color: var(--accent-text); }
+.packing { color: var(--text-2); }
 .empty { padding: 32px 12px; text-align: center; font-size: var(--fs-sm); color: var(--text-3); }
 
-.agent { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 6px; border-radius: var(--r-sm); cursor: pointer; }
-.agent:hover { background: var(--active); }
-.agent.active { background: var(--accent-softer); }
-.agent.active .aname { font-weight: 600; color: var(--accent-text); }
+.agent { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-md); cursor: pointer; transition: background 0.12s ease; }
+.agent:hover { background: var(--hover); }
+.agent.active { background: var(--active-pill); }
+.agent.active .aname { font-weight: 500; color: var(--text); }
 .agent .dot { margin: 0 4px; flex: none; }
-/* 左边两行：上面会话名称，下面这个进程的工作目录（太长就省略，悬停看完整路径） */
 .amain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .aname { font-size: var(--fs-sm); line-height: 1.35; }
 .apath { font-size: var(--fs-xs); color: var(--text-3); line-height: 1.3; }
 .astate { flex: none; font-size: var(--fs-xs); color: var(--text-3); }
-.astate.busy { color: var(--accent-text); }
-/* 强行关闭：点了就直接关（会中断正在跑的回复） */
+.astate.busy { color: var(--text); font-weight: 500; }
 .kill { width: 26px; height: 26px; opacity: 0.5; }
 .kill:hover { background: var(--err); color: #fff; opacity: 1; }
-
 </style>

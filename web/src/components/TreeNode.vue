@@ -75,11 +75,11 @@ function onDragStart(e) {
 .node { min-height: 28px; padding: 0 6px 0 4px; gap: 4px; white-space: nowrap; font-size: var(--fs-sm); border-radius: var(--r-sm); }
 .arrow { width: 16px; height: 16px; flex: none; color: var(--text-3); display: inline-flex; align-items: center; justify-content: center; transition: transform 0.15s; }
 /* 与其他控件共用线性图标和中性色；Git 状态仍由文字和右侧标记表达。 */
-.fic { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
+.fic { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--icon); }
 .arrow.open { transform: rotate(90deg); }
 .d { color: var(--text); font-weight: 500; }
-.at { opacity: 0; width: 22px; height: 20px; border-radius: var(--r-xs); display: inline-flex; align-items: center; justify-content: center; color: var(--accent-text); font-size: var(--fs-xs); flex: none; }
-.node:hover .at { opacity: 0.8; }
-.at:hover { opacity: 1 !important; background: var(--accent); color: #fff; }
+.at { opacity: 0; width: 22px; height: 20px; border-radius: var(--r-xs); display: inline-flex; align-items: center; justify-content: center; color: var(--icon); font-size: var(--fs-xs); flex: none; transition: opacity 0.12s, background 0.12s, color 0.12s; }
+.node:hover .at { opacity: 0.85; }
+.at:hover { opacity: 1 !important; background: var(--primary-bg); color: var(--primary-fg); }
 .small { font-size: var(--fs-xs); padding: 4px 0; }
 </style>

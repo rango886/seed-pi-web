@@ -180,7 +180,8 @@ HOST=0.0.0.0 SEED_PI_WEB_TOKEN='强随机令牌' npm start
 | `conversation.js` | 会话树解析、稳定消息 ID 映射、提问版本分组、分支游标及分支/全会话用量统计纯函数 |
 | `extensions/conversation.js` | 随 `pi` 启动加载的本地扩展，提供 `ctx.navigateTree()`、分支命名与历史模型设置恢复 |
 | `context-usage.js` | 基于 JSONL 活动分支、压缩摘要及最近有效 usage 的离线上下文占用估算 |
-| `models.js` | 直接读取本机已安装 `pi` 的模型目录与思考档位，无需额外启动查询进程或联网 |
+| `models.js` | 使用本机 Pi 的公开 SDK 获取模型目录、默认模型与思考档位，无需额外启动查询进程或联网 |
+| `resources.js` | 使用 Pi SDK 预览上下文文件、技能和扩展入口，不执行扩展或安装包。欢迎页点名称打开文件，点分类批量打开标签页 |
 | `sessions.js` | 扫描 `~/.pi/agent/sessions/**/*.jsonl` 元信息并构建只读会话快照 |
 | `git.js` | 只读 Git CLI 封装（`porcelain=v2 -z`）、仓库状态缓存及暂存区/工作区/HEAD 文本 Diff（上限 2 MB，不执行外部 diff/textconv） |
 | `downloads.js` | 基于 `yazl` 的目录 ZIP 流式打包，自动排除 `.git` 与符号链接，支持过滤依赖目录（单次上限 1 GB / 20000 条目） |

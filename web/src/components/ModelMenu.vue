@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue';
 import { S, loadModels, setModel, setDefaultModel, toast } from '../store.js';
 import { openMenu } from '../settings.js';
+import Icon from './Icon.vue';
 
 // 输入框上方弹出的模型菜单：搜索 + 最近使用 + 按 provider 分组
 const props = defineProps({
@@ -83,7 +84,7 @@ const ctxLabel = (m) => (m.contextWindow ? (m.contextWindow >= 1e6 ? `${(m.conte
 <template>
   <div class="pop mm" :style="{ left: props.pos.left + 'px', bottom: props.pos.bottom + 'px' }">
     <div class="search">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+      <Icon name="search" :size="15" />
       <input ref="input" v-model="q" placeholder="搜索模型…" @keydown="onKey" @input="sel = 0" />
     </div>
     <div ref="listEl" class="list">
@@ -100,7 +101,7 @@ const ctxLabel = (m) => (m.contextWindow ? (m.contextWindow >= 1e6 ? `${(m.conte
           @click="choose(m)"
           @contextmenu.prevent.stop="modelMenu($event, m)"
         >
-          <span class="check">{{ isCur(m) ? '✓' : '' }}</span>
+          <span class="check"><Icon v-if="isCur(m)" name="check" :size="14" /></span>
           <span class="ellipsis grow">{{ m.name || m.id }}<span v-if="gi === 0 && g.name === '最近使用'" class="prov">{{ m.provider }}</span></span>
           <span v-if="m.reasoning" class="tag">思考</span>
           <span v-if="ctxLabel(m)" class="tag">{{ ctxLabel(m) }}</span>
@@ -112,15 +113,15 @@ const ctxLabel = (m) => (m.contextWindow ? (m.contextWindow >= 1e6 ? `${(m.conte
 
 <style scoped>
 .mm { bottom: 0; left: 0; right: auto; width: 340px; max-width: calc(100vw - 32px); font-size: var(--fs-sm); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-.search { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--line); color: var(--text-3); }
-.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; height: 34px; color: var(--text); }
-.list { max-height: 300px; overflow-y: auto; padding: 2px 4px 4px; }
-.gname { font-size: inherit; color: var(--text-3); padding: 6px 6px 2px; }
-.mi { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 4px; height: 28px; border-radius: var(--r-sm); cursor: pointer; }
+.search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line-2); color: var(--icon); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; height: 38px; color: var(--text); }
+.list { max-height: 300px; overflow-y: auto; padding: 4px 6px 6px; }
+.gname { font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); padding: 8px 8px 3px; }
+.mi { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; height: 32px; border-radius: var(--r-sm); cursor: pointer; transition: background 0.1s ease; }
 .mi.active { background: var(--hover); }
-.mi.cur { color: var(--accent-text); font-weight: 600; }
-.check { width: 16px; text-align: center; flex: none; }
-.prov { color: var(--text-3); font-size: inherit; margin-left: 8px; font-weight: normal; }
-.tag { font-size: inherit; color: var(--text-3); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 4px; line-height: 16px; flex: none; font-weight: normal; }
+.mi.cur { color: var(--text); font-weight: 500; }
+.check { width: 16px; display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-2); }
+.prov { color: var(--text-3); font-size: var(--fs-xs); margin-left: 8px; font-weight: normal; }
+.tag { font-size: 11px; color: var(--text-3); background: var(--hover); border-radius: var(--r-xs); padding: 1px 6px; line-height: 16px; flex: none; font-weight: normal; }
 .empty { padding: 24px; text-align: center; color: var(--text-3); }
 </style>

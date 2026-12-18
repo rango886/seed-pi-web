@@ -134,6 +134,7 @@ function startLoad(el, countSlot) {
         el.classList.remove('lazy-pending', 'lazy-reveal');
         el.classList.add('lazy-error');
         el.dataset.lazyState = 'error';
+        if (el.setAttribute && !el.getAttribute?.('title')) el.setAttribute('title', '图片已不存在（可能已被删除或移动）\n' + url);
         // 离屏预加载失败时补发 error 事件，让附件缩略图等 @error 回退逻辑照常触发
         if (fromOffscreen && typeof Event === 'function' && el.dispatchEvent) {
           el.dispatchEvent(new Event('error'));
@@ -292,6 +293,7 @@ function applyLazyDirective(el, url) {
   if (target === el.dataset.lazySrc && el.dataset.lazyState) return;
   unobserveLazyImg(el);
   el.classList.remove('lazy-loaded', 'lazy-error');
+  if (el.getAttribute?.('title')?.startsWith('图片已不存在')) el.removeAttribute('title');
   if (isImmediateImageUrl(target)) {
     delete el.dataset.lazySrc;
     delete el.dataset.lazyState;

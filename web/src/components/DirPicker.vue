@@ -1,7 +1,4 @@
-// 选目录的窗口：左边是最近用过的目录，右边上面是地址栏、下面是目录树
-// 地址栏里输入还不存在的路径，回车就直接建出来；打字过程中树会跟着展开，
-// 并且会把“最近使用”里能接下去的路径灰着提示在后面（Tab / → 接受）
-// 选好以后要么在当前标签页打开 / 开新会话，要么丢到新标签页去（Ctrl+点击也行）
+<!-- 选目录的窗口：Codex 风格无框双栏布局（左栏收藏/最近，右栏无边框路径栏 + 目录树） -->
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue';
 import { S, openDir, newSessionIn, chooseDirectory, openInNewTab, toast, isFav, toggleFavorite, moveFavorite } from '../store.js';
@@ -14,34 +11,35 @@ import DirTreeNode from './DirTreeNode.vue';
 const mode = computed(() => S.dirPickerMode || 'switch');
 const norm = (p) => (p || '').replace(/[\\/]+$/, '').toLowerCase();
 const same = (a, b) => !!a && !!b && norm(a) === norm(b);
-// 地址栏里的目录末尾自动带上分隔符：接着打新目录名回车就能建，不用自己补 \
 const withSep = (p) => (!p || /[\\/]$/.test(p) ? p : p + (p.includes('\\') ? '\\' : '/'));
+const dirName = (p) => (p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+const parentPath = (p) => {
+  const clean = (p || '').replace(/[\\/]+$/, '');
+  const idx = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
+  return idx > 0 ? clean.slice(0, idx) : '';
+};
 
 const roots = ref([]);
-const current = ref(''); // 选中的目录（完整路径）
-const rowAt = ref(''); // 左栏里刚点的那一行（'fav:<路径>' / 'recent:<路径>'），用来决定高亮哪一个
+const current = ref('');
+const rowAt = ref('');
 const pathInput = ref('');
 const error = ref('');
 const recent = ref([]);
 const inputEl = ref(null);
 const ghostEl = ref(null);
-// 右键菜单发下去的命令：{ mode: 'expand' | 'collapse', target: 节点路径（空 = 整棵树） }
 const cmd = ref(null);
-// 新建目录以后 +1：已经展开着的节点重新读一遍子目录，新目录才会出现在树里
 const ver = ref(0);
 
 function select(p, row = '') {
   current.value = p;
   pathInput.value = withSep(p);
-  cmd.value = null; // 手选了新目标：之前“展开所有”的惯性到此为止，别让它继续往新分支上滑
-  rowAt.value = row; // 左栏里哪一行是你刚点的（没点左栏就是空，一个都不亮）
+  cmd.value = null;
+  rowAt.value = row;
 }
 const pickInTree = (p) => select(p);
-// 左边两个列表的行各自的 id：同一个目录既收藏了又在最近用过是常事，光看路径会两行同时亮
 const rowFav = (p) => 'fav:' + norm(p);
 const rowRecent = (p) => 'recent:' + norm(p);
 
-/** 把树展开到 p 并选中它（p 得是已经存在的目录）。row：从左栏的哪一行点进来的 */
 async function reveal(p, row = '') {
   if (!p) return;
   try {
@@ -54,7 +52,6 @@ async function reveal(p, row = '') {
   }
 }
 
-/** 这个路径是不是一个存在的目录（后端的 stat 很便宜，打字时也能一直问） */
 async function dirOf(p) {
   try {
     const r = await http.get('/api/fs/stat', { path: p });
@@ -64,7 +61,6 @@ async function dirOf(p) {
   }
 }
 
-/** 地址栏回车：目录在就进去；不在就直接建出来（父目录一起建）再进去 */
 async function go() {
   const p = pathInput.value.trim();
   if (!p) return;
@@ -72,7 +68,7 @@ async function go() {
   if (dir) return reveal(dir);
   try {
     const r = await http.post('/api/fs/mkdir', { path: p });
-    ver.value++; // 已经展开着的父目录重新读一遍，新目录才会出现在树里
+    ver.value++;
     await reveal(r.path);
     if (r.created) toast(`已新建目录 ${r.path}`);
   } catch (e) {
@@ -80,7 +76,6 @@ async function go() {
   }
 }
 
-// 打字过程中同步树：输入到一半、又刚好是个存在的目录，就先把树展开过去（不存在的等回车再说）
 let syncTimer = 0;
 watch(pathInput, (v) => {
   clearTimeout(syncTimer);
@@ -92,13 +87,10 @@ watch(pathInput, (v) => {
   }, 260);
 });
 
-// 灰色补全：从“最近使用”里找一条以当前输入开头的路径，把剩下的部分灰着显示在后面
 const ghost = computed(() => {
   const v = pathInput.value;
-  // 框里的内容和选中的目录正好一样（刚点了最近使用、或者刚同步过去）：不用提示
   if (!v || same(v, current.value)) return '';
   const n = norm(v);
-  // 用原样（只忽略大小写）比前缀：末尾带不带 \ 影响接下来要补的内容，也能避免“code\”匹配到“codex”
   const low = v.toLowerCase();
   const hit = recent.value
     .map((r) => r.cwd)
@@ -111,7 +103,6 @@ function acceptGhost() {
   pathInput.value += ghost.value;
   return true;
 }
-// 路径很长时输入框内部会横向滚动，灰字得跟着滚，不然就对不上了
 function syncGhostScroll() {
   if (inputEl.value && ghostEl.value) ghostEl.value.scrollLeft = inputEl.value.scrollLeft;
 }
@@ -125,23 +116,18 @@ function onPathKey(e) {
   if (atEnd && (e.key === 'Tab' || e.key === 'ArrowRight') && acceptGhost()) e.preventDefault();
 }
 
-/** 树上的右键：收藏 / 展开 / 折叠；“展开所有”这种就是整棵树 */
 function treeMenu(e, path) {
   const all = !path;
   openMenu(e.clientX, e.clientY, [
-    ...(all ? [] : [{ label: isFav(path) ? '取消收藏这个文件夹' : '收藏这个文件夹', run: () => toggleFavorite(path) }]),
+    ...(all ? [] : [{ label: isFav(path) ? '取消收藏这个文件夹' : '收藏这个文件夹', icon: 'star', run: () => toggleFavorite(path) }]),
     { label: all ? '全部展开' : '展开所有子目录', run: () => (cmd.value = { mode: 'expand', target: path }) },
     { label: all ? '全部折叠' : '折叠所有子目录', run: () => (cmd.value = { mode: 'collapse', target: path }) },
   ]);
 }
-/** 左边收藏列表里的右键：只是取消收藏 */
 function favMenu(e, p) {
-  openMenu(e.clientX, e.clientY, [{ label: '取消收藏', run: () => toggleFavorite(p) }]);
+  openMenu(e.clientX, e.clientY, [{ label: '取消收藏', icon: 'star', run: () => toggleFavorite(p) }]);
 }
 
-// ---- 拖动收藏调整顺序 ----
-// dragFav 是正被拖动的那一条；dropOn = { key: 落点那一行的归一化路径, after: 插在它下面还是上面 }
-// 不在行间来回挪动，只在落点那一行的上边 / 下边画一条线，看着稳当
 const dragFav = ref('');
 const dropOn = ref(null);
 const favCls = (p) => ({
@@ -159,14 +145,14 @@ function onFavDragStart(e, p) {
   dragFav.value = p;
   dropOn.value = null;
   e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', p); // Firefox 不设这个不会真拖起来
+  e.dataTransfer.setData('text/plain', p);
 }
 function onFavDragOver(e, p) {
-  if (!dragFav.value) return; // 从外面拖文件进来不归这里管
+  if (!dragFav.value) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
   if (norm(p) === norm(dragFav.value)) {
-    dropOn.value = null; // 拖到自己身上：不提示落点，松手也不动
+    dropOn.value = null;
     return;
   }
   const r = e.currentTarget.getBoundingClientRect();
@@ -184,7 +170,6 @@ function onFavDrop(e) {
   if (d) moveFavorite(from, d.key, d.after);
 }
 
-// ---- 清空最近使用：不删会话，只是以后的列表里不再显示现在这些 ----
 async function clearRecent() {
   try {
     await http.del('/api/recent-dirs');
@@ -196,15 +181,14 @@ async function clearRecent() {
   }
 }
 
-// ---- 左栏宽度：拖中间的分隔条调，双击恢复默认 ----
 const LEFT_KEY = 'seed-pi-web-dirpicker-left';
-const LEFT_DEFAULT = 268;
+const LEFT_DEFAULT = 256;
 const leftW = ref(Number(localStorage.getItem(LEFT_KEY)) || LEFT_DEFAULT);
 const mainEl = ref(null);
 const resizing = ref(false);
 function clampLeft(w) {
-  const max = Math.max(200, (mainEl.value?.clientWidth || 900) - 320); // 右边至少留 320px 给目录树
-  return Math.round(Math.max(180, Math.min(max, w)));
+  const max = Math.max(200, (mainEl.value?.clientWidth || 900) - 340);
+  return Math.round(Math.max(190, Math.min(max, w)));
 }
 function startLeftResize(e) {
   const start = e.clientX;
@@ -227,12 +211,10 @@ function resetLeft() {
   localStorage.removeItem(LEFT_KEY);
 }
 
-// ---- 打开 / 新建 ----
 function close() {
   S.dirPicker = false;
 }
 
-/** 主操作：当前选中的目录在当前标签页打开 / 开新会话；按住 Ctrl 就丢新标签页 */
 function openCurrent(e) {
   const p = current.value;
   if (!p) return;
@@ -242,7 +224,6 @@ function openCurrent(e) {
   else openDir(p);
   close();
 }
-/** 双击某个目录：选中它并直接打开 */
 function openNow(p) {
   select(p);
   openCurrent();
@@ -253,7 +234,6 @@ function newTab() {
   close();
 }
 
-// ---- 挂在窗口打开时刷新一下数据 ----
 watch(
   () => S.dirPicker,
   async (v) => {
@@ -275,22 +255,21 @@ function onKey(e) {
 
 <template>
   <div v-if="S.dirPicker" class="modal-mask" @mousedown.self="close" @keydown="onKey">
-    <div class="modal dirs">
-      <div class="modal-title">
-        <Icon name="folder" :size="17" />
-        {{ mode === 'new' ? '选个目录开新会话' : mode === 'compose' ? '选择工作目录' : '切换工作目录' }}
-      </div>
-
-      <div class="modal-body">
-        <div ref="mainEl" class="main" :class="{ resizing }">
-          <aside class="left" :style="{ width: leftW + 'px' }">
-            <div class="grp fav">收藏</div>
+    <div class="modal dirs" role="dialog" aria-label="选择目录">
+      <div ref="mainEl" class="main" :class="{ resizing }">
+        <!-- 左侧暖灰侧栏：标题 + 收藏 + 最近使用 -->
+        <aside class="left" :style="{ width: leftW + 'px' }">
+          <div class="left-head">
+            <span class="left-title">{{ mode === 'new' ? '选择目录' : mode === 'compose' ? '工作目录' : '切换目录' }}</span>
+          </div>
+          <div class="left-scroll">
+            <div class="grp">收藏</div>
             <div
               v-for="p in S.favorites"
               :key="p"
               class="item fav-item"
               :class="favCls(p)"
-              :title="`${p}\n拖动可以调整顺序`"
+              :title="`${p}\n拖动可调整顺序`"
               draggable="true"
               @click="reveal(p, rowFav(p))"
               @dblclick="openNow(p)"
@@ -301,114 +280,191 @@ function onKey(e) {
               @drop="onFavDrop"
               @dragend="endFavDrag"
             >
-              <Icon name="folder" :size="15" />
-              <span class="grow path">{{ p }}</span>
+              <Icon name="folder" :size="15" class="i-folder" />
+              <span class="grow path">
+                <span class="pname ellipsis">{{ dirName(p) }}</span>
+                <span v-if="parentPath(p)" class="pparent ellipsis">{{ parentPath(p) }}</span>
+              </span>
               <button class="favdel" title="取消收藏" draggable="false" @click.stop="toggleFavorite(p)"><Icon name="close" :size="12" /></button>
             </div>
-            <div v-if="!S.favorites.length" class="dim pad">在右边的树里右键文件夹就能收藏</div>
+            <div v-if="!S.favorites.length" class="dim pad">在右侧目录树右键文件夹即可收藏</div>
 
             <div class="grp recent-head">
               <span class="grow">最近使用</span>
-              <button v-if="recent.length" class="clear" title="清空最近使用（不会删除会话，以后用到的目录会重新出现）" @click="clearRecent">清空</button>
+              <button v-if="recent.length" class="clear" title="清空最近使用" @click="clearRecent">清空</button>
             </div>
             <div v-for="r in recent" :key="r.cwd" class="item" :class="{ active: rowAt === rowRecent(r.cwd) }" :title="r.cwd" @click="reveal(r.cwd, rowRecent(r.cwd))" @dblclick="openNow(r.cwd)">
-              <Icon name="folder" :size="15" />
-              <span class="grow path">{{ r.cwd }}</span>
+              <Icon name="folder" :size="15" class="i-folder" />
+              <span class="grow path">
+                <span class="pname ellipsis">{{ dirName(r.cwd) }}</span>
+                <span v-if="parentPath(r.cwd)" class="pparent ellipsis">{{ parentPath(r.cwd) }}</span>
+              </span>
               <span class="tiny dim">{{ relTime(r.modified) }}</span>
             </div>
-            <div v-if="!recent.length" class="dim pad">无</div>
-          </aside>
-          <div class="split" role="separator" aria-orientation="vertical" title="拖动调整宽度，双击恢复" @pointerdown.prevent="startLeftResize" @dblclick="resetLeft" />
+            <div v-if="!recent.length" class="dim pad">暂无最近目录</div>
+          </div>
+        </aside>
 
-          <section class="right">
-            <div class="top">
-              <div class="pathbox">
-                <input ref="inputEl" v-model="pathInput" class="input path-input mono" placeholder="输入路径回车进入；不存在的会直接建出来" @keydown="onPathKey" @scroll="syncGhostScroll" />
-                <div v-if="ghost" ref="ghostEl" class="ghost" aria-hidden="true"><span class="ghost-typed">{{ pathInput }}</span><span class="ghost-rest">{{ ghost }}</span></div>
-              </div>
-              <button class="btn primary" :disabled="!current" :title="mode === 'switch' ? '在当前标签打开所选目录' : '在所选目录创建会话'" @click="openCurrent">创建</button>
-              <button class="btn" :disabled="!current" title="在新标签中使用所选目录" @click="newTab">新标签</button>
-            </div>
-            <div v-if="error" class="err small">{{ error }}</div>
+        <div class="split" role="separator" aria-orientation="vertical" title="拖动调整宽度，双击恢复" @pointerdown.prevent="startLeftResize" @dblclick="resetLeft" />
 
-            <div class="tree" @contextmenu.prevent.stop="treeMenu($event, '')">
-              <DirTreeNode
-                v-for="r in roots"
-                :key="r.path"
-                :entry="{ name: r.name, path: r.path, dir: true }"
-                :depth="0"
-                :selected="current"
-                :auto="current"
-                :cmd="cmd"
-                :ver="ver"
-                @pick="pickInTree"
-                @open="openNow"
-                @menu="treeMenu"
-              />
+        <!-- 右侧内容区：一体化无框路径栏 + 目录树 -->
+        <section class="right">
+          <div class="top">
+            <div class="pathbox">
+              <input ref="inputEl" v-model="pathInput" class="path-input mono" placeholder="输入路径回车进入，不存在的会自动创建…" @keydown="onPathKey" @scroll="syncGhostScroll" />
+              <div v-if="ghost" ref="ghostEl" class="ghost" aria-hidden="true"><span class="ghost-typed">{{ pathInput }}</span><span class="ghost-rest">{{ ghost }}</span></div>
             </div>
-          </section>
-        </div>
+            <button class="btn sm primary pill-btn" :disabled="!current" :title="mode === 'switch' ? '在当前标签打开所选目录' : '在所选目录创建对话'" @click="openCurrent">创建</button>
+            <button class="btn sm flat pill-btn" :disabled="!current" title="在新标签中使用所选目录" @click="newTab">新标签</button>
+            <button type="button" class="close-btn" title="关闭 (Esc)" aria-label="关闭目录选择" @click="close"><Icon name="close" :size="15" /></button>
+          </div>
+          <div v-if="error" class="err small">{{ error }}</div>
+
+          <div class="tree" @contextmenu.prevent.stop="treeMenu($event, '')">
+            <DirTreeNode
+              v-for="r in roots"
+              :key="r.path"
+              :entry="{ name: r.name, path: r.path, dir: true }"
+              :depth="0"
+              :selected="current"
+              :auto="current"
+              :cmd="cmd"
+              :ver="ver"
+              @pick="pickInTree"
+              @open="openNow"
+              @menu="treeMenu"
+            />
+          </div>
+        </section>
       </div>
-
     </div>
   </div>
 </template>
 
 <style scoped>
-.dirs { width: min(1080px, 96vw); max-width: none; height: min(720px, 84vh); max-height: 84vh; }
-.dirs .modal-body { overflow: hidden; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-
+.dirs {
+  width: min(960px, 92vw);
+  max-width: none;
+  height: min(640px, 80vh);
+  max-height: 80vh;
+}
 .main { flex: 1; min-height: 0; display: flex; }
 .main.resizing { user-select: none; }
-.left { width: 268px; flex: none; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); overflow-y: auto; padding: 4px 6px 10px; }
-/* 左右两栏中间的 10px 间隙就是拖动条，悬停 / 拖动时中间亮一条细线 */
-.split { flex: none; width: 10px; cursor: col-resize; position: relative; touch-action: none; }
-.split::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 4px; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
-.split:hover::after, .resizing .split::after { opacity: 1; }
-.grp { font-size: var(--fs-xs); color: var(--text-3); padding: 10px 8px 4px; }
+
+/* 左栏：全高暖灰侧栏，与主应用左侧栏完全同源 */
+.left {
+  width: 256px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel-2);
+  border-right: 1px solid var(--line-2);
+}
+.left-head {
+  flex: none;
+  height: 52px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+}
+.left-title { font-size: calc(var(--fs) + 1px); font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
+
+/* 细不可见的拖拽热区，悬停才现浅线 */
+.split { flex: none; width: 5px; margin-left: -3px; cursor: col-resize; position: relative; z-index: 3; touch-action: none; }
+.split:hover, .resizing .split { background: var(--line); }
+
+.grp { font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); padding: 12px 10px 4px; }
+.grp:first-child { padding-top: 2px; }
 .recent-head { display: flex; align-items: center; }
-.clear { border: 0; background: transparent; padding: 2px 8px; border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.5; color: var(--text-3); cursor: pointer; opacity: 0; transition: opacity 0.12s, background 0.12s, color 0.12s; }
-/* 平时不占眼力，鼠标移到“最近使用”这一行（或键盘聚焦到它）才淡出来；位置一直留着，不会跳 */
+.clear { border: 0; background: transparent; padding: 2px 7px; border-radius: var(--r-xs); font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); cursor: pointer; opacity: 0; transition: opacity 0.12s, background 0.12s, color 0.12s; }
 .recent-head:hover .clear, .clear:focus-visible { opacity: 1; }
 .clear:hover { color: var(--err); background: var(--hover); }
-/* “收藏”这个小标题比“最近使用”亮一档，一眼能看出这块是自己整理的 */
-.grp.fav { color: var(--text-2); }
-.item { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 5px 8px; border-radius: var(--r-sm); cursor: pointer; }
-.item:hover { background: var(--hover); }
-.item.active { background: var(--accent-soft); }
-.item.active .path { color: var(--accent-text); }
-/* 取消收藏：平时不占眼力，悬停才淡出来；位置留着，免得鼠标一上去就跳 */
-.favdel { flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.12s, background 0.12s, color 0.12s; }
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  margin-bottom: 1px;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  color: var(--text-2);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.i-folder { color: var(--icon); flex: none; }
+.item:hover { background: var(--hover); color: var(--text); }
+.item.active { background: var(--active-pill); color: var(--text); }
+.item.active .pname { font-weight: 500; }
+.path { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.pname { font-size: var(--fs-sm); font-weight: 400; color: inherit; line-height: 1.35; }
+.pparent { font-size: 11px; color: var(--text-3); line-height: 1.25; }
+
+.favdel { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--icon); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.12s, background 0.12s, color 0.12s; }
 .item:hover .favdel { opacity: 1; }
 .favdel:hover { background: var(--err); color: #fff; }
-/* 收藏行可以直接拖着换位置：抓起来时整行淡下去，落点在哪行的上/下边就画一条线 */
-/* 鼠标形状不动，还是原来的手型指针 */
 .fav-item { position: relative; }
 .fav-item.dragging { opacity: 0.4; }
-.fav-item.drop-before::before, .fav-item.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; background: var(--accent); border-radius: 1px; pointer-events: none; }
+.fav-item.drop-before::before, .fav-item.drop-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; background: var(--text-2); border-radius: 1px; pointer-events: none; }
 .fav-item.drop-before::before { top: -1px; }
 .fav-item.drop-after::after { bottom: -1px; }
-/* 左边一律显示完整路径，太长就换行显示，不截断 */
-.path { font-family: var(--font-code); font-size: var(--fs-xs); line-height: 1.35; white-space: normal; word-break: break-all; }
-.tiny { font-size: var(--fs-xs); }
-.pad { padding: 4px 10px; font-size: var(--fs-xs); line-height: 1.6; }
-.small { font-size: var(--fs-sm); }
 
-.right { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); overflow: hidden; }
-.top { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); }
-.top > .btn { flex: none; }
-.pathbox { position: relative; flex: 1; min-width: 0; }
-.path-input { width: 100%; }
-/* 灰色补全：和输入框同样的字体和内边距叠在它上面（1px 边框也算上），已经打出来的部分留空，剩下的灰字就接在光标后面 */
-.ghost { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 11px; font-family: var(--font-code); white-space: pre; overflow: hidden; pointer-events: none; color: var(--text-3); }
+.tiny { font-size: 11px; flex: none; font-variant-numeric: tabular-nums; }
+.pad { padding: 4px 10px; font-size: var(--fs-xs); line-height: 1.6; }
+.small { font-size: var(--fs-xs); }
+
+/* 右栏：纯净白底 + 一体化无边框路径栏 */
+.right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); overflow: hidden; }
+.top {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--line-2);
+}
+.pathbox { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+.path-input {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  padding: 0;
+}
+.path-input::placeholder { color: var(--text-3); font-family: var(--font); }
+.ghost { position: absolute; inset: 0; display: flex; align-items: center; font-family: var(--font-code); font-size: var(--fs-sm); white-space: pre; overflow: hidden; pointer-events: none; color: var(--text-3); }
 .ghost-typed { visibility: hidden; }
-.err { padding: 0 8px 6px; color: var(--err); }
-.tree { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+
+.pill-btn { border-radius: var(--r-pill); height: 30px; padding: 0 13px; flex: none; }
+.close-btn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--icon);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.close-btn:hover { background: var(--hover); color: var(--icon-hover); }
+
+.err { padding: 8px 18px 0; color: var(--err); }
+.tree { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 16px; }
 
 @media (max-width: 768px) {
-  .dirs { width: 96vw; height: 86vh; }
-  .main { flex-direction: column; gap: 10px; }
-  .left { width: auto !important; flex: none; max-height: 30%; }
+  .dirs { width: 94vw; height: 84vh; }
+  .main { flex-direction: column; }
+  .left { width: auto !important; flex: none; max-height: 34%; border-right: 0; border-bottom: 1px solid var(--line-2); }
+  .left-head { height: 42px; }
   .split { display: none; }
 }
 </style>

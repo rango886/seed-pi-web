@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { PiAgent } from './pi-agent.js';
+import { PiAgent, EXTRA_ARGS } from './pi-agent.js';
+import { readResourcePreview } from './resources.js';
 import { modelModules, readModelCatalog } from './models.js';
 import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, invalidateSnapshot, agentDir } from './sessions.js';
 import { createTempDir, cleanupTempDirs, listHas } from './temp-dirs.js';
@@ -377,6 +378,13 @@ app.post(
 app.get('/api/models', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(await readModelCatalog(req.query.cwd ? path.resolve(String(req.query.cwd)) : undefined));
+}));
+app.get('/api/resources', wrap(async (req, res) => {
+  if (!req.query.cwd) throw new Error('缺少工作目录');
+  const cwd = path.resolve(String(req.query.cwd));
+  await mustBeDir(cwd);
+  res.set('Cache-Control', 'no-store');
+  res.json(await readResourcePreview(cwd, EXTRA_ARGS));
 }));
 app.get('/api/git/status', wrap(async (req, res) => {
   if (!req.query.cwd) throw new Error('缺少工作目录');

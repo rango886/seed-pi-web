@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { rawUrl } from './api.js';
+import { iconSvg } from './icons.js';
 import temml from 'temml';
 import { ref } from 'vue';
 import hljs from 'highlight.js/lib/common';
@@ -622,15 +623,13 @@ function loadDiagram(src) {
     });
 }
 
-/** 右上角工具条用的小图标（和 Icon.vue 同一套线条风格） */
-const svgIcon = (d, cls) =>
-  `<svg class="${cls}" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ` +
-  `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const I_COPY = 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1';
-const I_OK = 'M5 12.5l4.5 4.5L19 7.5';
-const I_CODE = 'M9 7l-5 5 5 5M15 7l5 5-5 5';
-const I_DIAGRAM = 'M4 4h6v5H4zM14 15h6v5h-6zM7 9v3.5h10V15';
-const I_FULL = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
+/** 右上角工具条用的小图标（和 Icon.vue 同一份 Lucide 数据） */
+const svgIcon = (name, cls) => iconSvg(name, { size: 15, cls });
+const I_COPY = 'copy';
+const I_OK = 'check';
+const I_CODE = 'code';
+const I_DIAGRAM = 'diagram';
+const I_FULL = 'fullscreen';
 
 /** 图的源码：默认藏着，右上角按钮或“画不出来”的时候才露出来（带复制按钮） */
 function diagramSourceHtml(src, label = 'mermaid') {
@@ -746,21 +745,21 @@ export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).po
 
 // ---------- 文件类型图标 ----------
 // 文件树/附件前面那个小图标：目录给 folder，其余按扩展名猜，认不出来就是通用文件图标。
-// 返回的是 Icon.vue 里的图标名，所以这里只管名字，不管怎么画
+// 返回的是 icons.js 里的图标名（Lucide 的 File* 系列），所以这里只管名字，不管怎么画
 const EXT_ICONS = [
-  ['image', /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif|tiff?|psd)$/i],
-  ['code', /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|pyi|rs|go|java|kt|kts|c|h|cc|cpp|hpp|cs|php|rb|swift|lua|dart|scala|sql|css|scss|sass|less|html?|xml)$/i],
-  ['data', /\.(json|jsonl|jsonc|ya?ml|ini|cfg|conf|env|properties|csv|tsv|toml)$/i],
-  ['doc', /\.(md|markdown|mdx|txt|rst|pdf|docx?|xlsx?|pptx?|rtf|tex|log)$/i],
-  ['terminal', /\.(sh|bash|zsh|fish|ps1|bat|cmd)$/i],
-  ['archive', /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|jar|whl|exe|msi|dmg)$/i],
-  ['media', /\.(mp3|wav|flac|m4a|ogg|opus|aac|mp4|mkv|avi|mov|webm)$/i],
+  ['file-image', /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif|tiff?|psd)$/i],
+  ['file-code', /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|pyi|rs|go|java|kt|kts|c|h|cc|cpp|hpp|cs|php|rb|swift|lua|dart|scala|sql|css|scss|sass|less|html?|xml)$/i],
+  ['file-data', /\.(json|jsonl|jsonc|ya?ml|ini|cfg|conf|env|properties|csv|tsv|toml)$/i],
+  ['file-doc', /\.(md|markdown|mdx|txt|rst|pdf|docx?|xlsx?|pptx?|rtf|tex|log)$/i],
+  ['file-terminal', /\.(sh|bash|zsh|fish|ps1|bat|cmd)$/i],
+  ['file-archive', /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|jar|whl|exe|msi|dmg)$/i],
+  ['file-media', /\.(mp3|wav|flac|m4a|ogg|opus|aac|mp4|mkv|avi|mov|webm)$/i],
 ];
 const LOCK_FILES = /^(package-lock\.json|yarn\.lock|pnpm-lock\.ya?ml|cargo\.lock|poetry\.lock|pipfile\.lock|composer\.lock|gemfile\.lock)$/i;
 export function iconOf(name, dir = false) {
   const n = baseName(name);
   if (dir) return 'folder';
-  if (LOCK_FILES.test(n)) return 'lock';
+  if (LOCK_FILES.test(n)) return 'file-lock';
   const hit = EXT_ICONS.find(([, re]) => re.test(n));
   return hit ? hit[0] : 'file';
 }

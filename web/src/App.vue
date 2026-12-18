@@ -14,6 +14,7 @@ import Dialogs from './components/Dialogs.vue';
 import Lightbox from './components/Lightbox.vue';
 import Picker from './components/Picker.vue';
 import DirPicker from './components/DirPicker.vue';
+import SessionSearchModal from './components/SessionSearchModal.vue';
 import Toasts from './components/Toasts.vue';
 import Settings from './components/Settings.vue';
 import ContextMenu from './components/ContextMenu.vue';
@@ -22,7 +23,7 @@ import DirectoryMenu from './components/DirectoryMenu.vue';
 import TopStatus from './components/TopStatus.vue';
 
 useGitRefresh();
-const sideW = ref(Number(localStorage.getItem('seed-pi-web-side-w')) || 272);
+const sideW = ref(Number(localStorage.getItem('seed-pi-web-side-w')) || 268);
 const dragging = ref(false);
 
 function drag(e) {
@@ -44,37 +45,33 @@ function drag(e) {
 
 /* 顶部标签页：对话 + 打开的文件 + 终端 */
 const tabsEl = ref(null);
-watch(() => view.panel, panel => { if (panel) S.branchesOpen = false; });
+watch(() => view.panel, (panel) => { if (panel) S.branchesOpen = false; });
 const inTerm = computed(() => !!termIdOf(S.activeTab));
 const hasTabs = computed(() => S.tabs.length > 0 || S.terms.length > 0);
-// 打开的文件多了就横向滚：竖向滚轮在这一条上换成横向滚
 function onTabsWheel(e) {
   const el = e.currentTarget;
   if (!e.deltaY || el.scrollWidth <= el.clientWidth + 1) return;
   el.scrollLeft += e.deltaY;
   e.preventDefault();
 }
-// 切到某个标签时把它滚到看得见的地方（tab 多了不至于被挤到外面）
 watch(
   () => [S.activeTab, S.tabs.length, S.terms.length],
   () => nextTick(() => tabsEl.value?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })),
 );
 function tabMenu(e, key) {
   openMenu(e.clientX, e.clientY, [
-    { label: '关闭', run: () => closeTab(key) },
+    { label: '关闭', icon: 'close', run: () => closeTab(key) },
     { label: '关闭其他标签页', run: () => closeAllTabs(key) },
-    { label: '关闭全部标签页', run: () => closeAllTabs() },
-    ...(S.info.terminal ? ['-', { label: '新终端', run: () => openTerminal() }] : []),
+    { label: '关闭全部标签页', icon: 'closeall', run: () => closeAllTabs() },
+    ...(S.info.terminal ? ['-', { label: '新终端', icon: 'terminal', run: () => openTerminal() }] : []),
   ]);
 }
 
 const sideOpen = computed(() => (view.mobile ? view.drawer : view.side));
-// 顶栏左边显示工作目录：点一下复制，右键弹目录操作；手机上只显示最后一级目录名
 const cwdText = computed(() => {
   if (!view.mobile || !S.cwd) return S.cwd;
   return S.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || S.cwd;
 });
-// 跟 pi 一样紧跟在路径后面显示“ (分支名)”；路径太长从左边省略，分支名一直看得见
 const branch = computed(() => (B.name && B.cwd === S.cwd ? B.name : ''));
 function copyCwd() {
   if (!S.cwd) return;
@@ -84,13 +81,12 @@ function cwdMenu(e) {
   if (!S.cwd) return;
   const r = e.currentTarget.getBoundingClientRect();
   openMenu(r.left, r.bottom + 6, [
-    { label: '复制路径', run: copyCwd },
-    { label: '在文件面板中查看', run: () => view.panel !== 'files' && togglePanel('files') },
-    S.info.terminal && { label: '在此目录开终端', run: () => openTerminal() },
+    { label: '复制路径', icon: 'copy', run: copyCwd },
+    { label: '在文件面板中查看', icon: 'folder', run: () => view.panel !== 'files' && togglePanel('files') },
+    S.info.terminal && { label: '在此目录开终端', icon: 'terminal', run: () => openTerminal() },
   ].filter(Boolean));
 }
 
-// 页面窄的时候顶栏挤不下：把右边那一排按钮收进“⋯”里（菜单里本来就有这些项）
 const topEl = ref(null);
 const compact = ref(false);
 let roTop;
@@ -102,12 +98,10 @@ onUnmounted(() => roTop?.disconnect());
 
 function moreMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
-  // 菜单宽度随内容变，x 直接给按钮右边：ContextMenu 会拿实测宽度把它夹到窗口里，右边缘就和“⋯”对齐了
-  openMenu(r.right, r.bottom + 6, mainMenu());
+  openMenu(r.right, r.bottom + 6, mainMenu({ compact: compact.value }));
 }
 
 function onKey(e) {
-  // 灯箱开着的时候，键盘全交给它（自己用捕获阶段处理 Esc / 左右）
   if (view.lightbox) return;
   const mod = e.ctrlKey || e.metaKey;
   const inTerm = !!e.target.closest?.('.xterm');
@@ -116,14 +110,17 @@ function onKey(e) {
     view.settingsOpen = !view.settingsOpen;
     return;
   }
-  // Alt+N 新会话，Alt+Shift+N 选目录新建（浏览器里 Ctrl+N 会被抢走）
+  if (mod && e.key.toLowerCase() === 'k' && !e.shiftKey && !inTerm) {
+    e.preventDefault();
+    view.searchOpen = !view.searchOpen;
+    return;
+  }
   if (e.altKey && !mod && e.code === 'KeyN' && !inTerm) {
     e.preventDefault();
     if (e.shiftKey) openDirPicker('new');
     else newSession();
     return;
   }
-  // Alt+T 临时会话（设置里关掉了按钮就不响应）
   if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyT' && !inTerm && UI.tempShow) {
     e.preventDefault();
     newTempSession();
@@ -131,6 +128,7 @@ function onKey(e) {
   }
   if (e.key === 'Escape') {
     if (view.menu) return e.preventDefault(), (view.menu = null);
+    if (view.searchOpen) return e.preventDefault(), (view.searchOpen = false);
     if (view.settingsOpen) return e.preventDefault(), (view.settingsOpen = false);
     if (S.branchesOpen) return e.preventDefault(), (S.branchesOpen = false);
     if (view.drawer) return e.preventDefault(), (view.drawer = false);
@@ -140,7 +138,7 @@ function onKey(e) {
     e.preventDefault();
     if (S.info.terminal) toggleTerminal();
   } else if (inTerm) {
-    return; // 其他快捷键留给终端自己用
+    return;
   } else if (mod && e.key.toLowerCase() === 'e' && !e.shiftKey) {
     e.preventDefault();
     togglePanel('files');
@@ -160,7 +158,6 @@ function onKey(e) {
   }
 }
 
-// 窄屏：从屏幕左边缘往右滑打开侧栏，在侧栏上往左滑关闭
 let touch = null;
 function onTouchStart(e) {
   if (!view.mobile || e.touches.length !== 1) return;
@@ -185,7 +182,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 
 <template>
   <div class="app" :class="{ mobile: view.mobile, dragging }" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
-    <!-- 侧栏：宽屏是可收起的一栏，窄屏是从左边滑出来的抽屉 -->
     <div v-if="view.mobile" class="mask" :class="{ show: view.drawer }" @click="view.drawer = false" />
     <div class="side-wrap" :class="{ open: sideOpen }" :style="view.mobile ? null : { width: (view.side ? sideW : 0) + 'px' }">
       <SidePanel :style="view.mobile ? null : { width: sideW + 'px' }" />
@@ -193,67 +189,74 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
     <div v-if="!view.mobile && view.side" class="split-v" @mousedown.prevent="drag($event)" />
 
     <div class="center">
-      <header ref="topEl" class="top">
-        <template v-if="!sideOpen || view.mobile">
-          <button class="ib" title="侧栏 (Ctrl+B)" @click="toggleSide(true)"><Icon name="sidebar" /></button>
-          <button class="ib" title="新会话 (Alt+N)" @click="newSession"><Icon name="newchat" :size="16" /></button>
-          <DirectoryMenu variant="icon" />
-        </template>
-        <span v-if="S.cwd" class="cwd ellipsis" :title="S.cwd + (branch ? '\nGit 分支：' + branch : '') + '\n点击复制路径，右键更多操作'" @click="copyCwd" @contextmenu.prevent.stop="cwdMenu"><span dir="ltr">{{ cwdText }}<template v-if="branch"> ({{ branch }})</template></span></span>
-        <span class="grow" />
-        <TopStatus v-if="UI.topStatus" />
-        <!-- 顶栏放文件 / 终端 / 分支 / ⋯；进程等收在“⋯”菜单里 -->
-        <template v-if="!compact">
-          <button class="ib panel-btn" :class="{ on: view.panel === 'files' }" title="文件 (Ctrl+E)" @click="togglePanel('files')"><Icon name="folder" /></button>
-          <button v-if="S.info.terminal" class="ib" :class="{ on: inTerm }" title="终端 (Ctrl+`)" @click="toggleTerminal"><Icon name="terminal" /></button>
-        </template>
-        <button class="ib panel-btn" :class="{ on: S.branchesOpen }" title="对话分支 (/tree)" @click="S.branchesOpen ? S.branchesOpen = false : openBranches()"><Icon name="branching" :size="16" /></button>
-        <button class="ib" title="更多" @click.stop="moreMenu"><Icon name="more" /></button>
-      </header>
+      <div class="top-stack" :class="{ fade: S.activeTab === 'chat' }">
+        <header ref="topEl" class="top">
+          <template v-if="!sideOpen || view.mobile">
+            <button class="ib" title="侧栏 (Ctrl+B)" @click="toggleSide(true)"><Icon name="sidebar" :size="16" /></button>
+            <button class="ib" title="新会话 (Alt+N)" @click="newSession"><Icon name="newchat" :size="16" /></button>
+            <DirectoryMenu variant="icon" />
+            <button class="ib" title="搜索对话 (Ctrl+K)" @click="view.searchOpen = true"><Icon name="search" :size="16" /></button>
+          </template>
+          <span
+            v-if="S.cwd"
+            class="cwd ellipsis"
+            :title="S.cwd + (branch ? '\nGit 分支：' + branch : '') + '\n点击复制路径，右键更多操作'"
+            @click="copyCwd"
+            @contextmenu.prevent.stop="cwdMenu"
+          >
+            <span dir="ltr">{{ cwdText }}<template v-if="branch"> ({{ branch }})</template></span>
+          </span>
+          <span class="grow" />
+          <TopStatus v-if="UI.topStatus" />
+          <template v-if="!compact">
+            <button class="ib panel-btn" :class="{ on: view.panel === 'files' }" title="文件 (Ctrl+E)" @click="togglePanel('files')"><Icon name="folder" :size="16" /></button>
+            <button v-if="S.info.terminal" class="ib" :class="{ on: inTerm }" title="终端 (Ctrl+`)" @click="toggleTerminal"><Icon name="terminal" :size="16" /></button>
+          </template>
+          <button class="ib panel-btn" :class="{ on: S.branchesOpen }" title="对话分支 (/tree)" @click="S.branchesOpen ? S.branchesOpen = false : openBranches()"><Icon name="branching" :size="16" /></button>
+          <button class="ib" title="更多" @click.stop="moreMenu"><Icon name="more" :size="16" /></button>
+        </header>
 
-      <div v-if="hasTabs" class="tabbar">
-        <div ref="tabsEl" class="tabs" @wheel="onTabsWheel">
-          <div class="tab" :class="{ active: S.activeTab === 'chat' }" @click="S.activeTab = 'chat'">
-            <span v-if="S.running" class="spin" /><Icon v-else name="chat" :size="15" />对话
+        <div v-if="hasTabs" class="tabbar">
+          <div ref="tabsEl" class="tabs" @wheel="onTabsWheel">
+            <div class="tab" :class="{ active: S.activeTab === 'chat' }" @click="S.activeTab = 'chat'">
+              <span v-if="S.running" class="spin" /><Icon v-else name="chat" :size="14" />对话
+            </div>
+            <div
+              v-for="t in S.tabs"
+              :key="t.id"
+              class="tab"
+              :class="{ active: S.activeTab === t.id }"
+              :title="t.path + (t.diff ? ' · ' + diffNames[t.mode] : '')"
+              @click="S.activeTab = t.id"
+              @mousedown.middle.prevent="closeTab(t.id)"
+              @contextmenu.prevent.stop="tabMenu($event, t.id)"
+            >
+              <Icon name="file" :size="14" />
+              <span class="ellipsis">{{ t.label || t.name }}<template v-if="t.diff"> · {{ diffNames[t.mode] }}</template></span>
+              <span class="x" title="关闭" @click.stop="closeTab(t.id)"><Icon name="close" :size="11" /></span>
+            </div>
+            <div
+              v-for="t in S.terms"
+              :key="t.id"
+              class="tab"
+              :class="{ active: S.activeTab === termTab(t.id) }"
+              :title="t.cwd"
+              @click="S.activeTab = termTab(t.id)"
+              @mousedown.middle.prevent="closeTab(termTab(t.id))"
+              @contextmenu.prevent.stop="tabMenu($event, termTab(t.id))"
+            >
+              <Icon name="terminal" :size="14" />
+              <span class="ellipsis">{{ t.title }}</span>
+              <span class="x" title="关闭" @click.stop="closeTab(termTab(t.id))"><Icon name="close" :size="11" /></span>
+            </div>
+            <div v-if="S.info.terminal" class="tab add" title="在当前目录开新终端" @click="openTerminal()"><Icon name="plus" :size="14" /></div>
           </div>
-          <div
-            v-for="t in S.tabs"
-            :key="t.id"
-            class="tab"
-            :class="{ active: S.activeTab === t.id }"
-            :title="t.path + (t.diff ? ' · ' + diffNames[t.mode] : '')"
-            @click="S.activeTab = t.id"
-            @mousedown.middle.prevent="closeTab(t.id)"
-            @contextmenu.prevent.stop="tabMenu($event, t.id)"
-          >
-            <Icon name="file" :size="15" />
-            <span class="ellipsis">{{ t.name }}<template v-if="t.diff"> · {{ diffNames[t.mode] }}</template></span>
-            <span class="x" title="关闭" @click.stop="closeTab(t.id)"><Icon name="close" :size="11" /></span>
-          </div>
-          <div
-            v-for="t in S.terms"
-            :key="t.id"
-            class="tab"
-            :class="{ active: S.activeTab === termTab(t.id) }"
-            :title="t.cwd"
-            @click="S.activeTab = termTab(t.id)"
-            @mousedown.middle.prevent="closeTab(termTab(t.id))"
-            @contextmenu.prevent.stop="tabMenu($event, termTab(t.id))"
-          >
-            <Icon name="terminal" :size="15" />
-            <span class="ellipsis">{{ t.title }}</span>
-            <span class="x" title="关闭" @click.stop="closeTab(termTab(t.id))"><Icon name="close" :size="11" /></span>
-          </div>
-          <div v-if="S.info.terminal" class="tab add" title="在当前目录开新终端" @click="openTerminal()"><Icon name="plus" :size="15" /></div>
+          <button class="tab-close-all" title="关闭全部标签页" @click="closeAllTabs()"><Icon name="close" :size="14" /></button>
         </div>
-        <!-- “关闭全部”钉在右边，不跟着标签一起滚走 -->
-        <button class="tab-close-all" title="关闭全部标签页" @click="closeAllTabs()"><Icon name="close" :size="15" /></button>
       </div>
 
       <ChatView v-show="S.activeTab === 'chat'" />
-      <!-- 文件标签页也一直挂着，来回切不用重新高亮；未激活的标签推迟加载图片/PSD/高亮，切会话时不拖慢正文 -->
       <component :is="t.diff ? DiffViewer : FileViewer" v-for="t in S.tabs" v-show="S.activeTab === t.id" :key="t.id" :tab="t" :active="S.activeTab === t.id" />
-      <!-- 终端一直挂着（隐藏不销毁），切标签不会丢内容 -->
       <TerminalPanel v-if="S.info.terminal" v-show="inTerm" />
       <RightPanel />
     </div>
@@ -262,6 +265,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
     <Lightbox />
     <Picker />
     <DirPicker />
+    <SessionSearchModal />
     <Toasts />
     <Settings />
     <ContextMenu />
@@ -269,36 +273,85 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 </template>
 
 <style scoped>
-.app { --top-height: 36px; height: 100%; display: flex; min-height: 0; }
+.app { --top-height: 46px; height: 100%; display: flex; min-height: 0; }
 .center { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--chat-bg); position: relative; }
 
 /* 侧栏 */
-.side-wrap { flex: none; overflow: hidden; display: flex; transition: width 0.22s ease; border-right: 1px solid var(--line); }
+.side-wrap { flex: none; overflow: hidden; display: flex; transition: width 0.22s var(--ease-out); border-right: 1px solid var(--line); }
 .side-wrap:not(.open) { border-right: 0; }
 .side-wrap > * { flex: none; height: 100%; }
 .dragging .side-wrap { transition: none; }
-.split-v { width: 5px; margin-left: -3px; cursor: col-resize; flex: none; position: relative; z-index: 5; }
-.split-v:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
-.mobile .side-wrap { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(304px, 86vw); transform: translateX(-100%); transition: transform 0.25s ease; border-right: 0; box-shadow: var(--shadow-lg); }
+.split-v { width: 5px; margin-left: -3px; cursor: col-resize; flex: none; position: relative; z-index: 15; }
+.split-v:hover { background: var(--line); }
+.mobile .side-wrap { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); transform: translateX(-100%); transition: transform 0.24s var(--ease-out); border-right: 0; box-shadow: var(--shadow-lg); }
 .mobile .side-wrap > * { width: 100%; }
 .mobile .side-wrap.open { transform: none; }
 .mobile .side-wrap:not(.open) { box-shadow: none; }
-.mask { position: fixed; inset: 0; z-index: 44; background: rgba(15, 23, 42, 0.35); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.mask { position: fixed; inset: 0; z-index: 44; background: var(--mask-bg); opacity: 0; pointer-events: none; transition: opacity 0.22s ease; }
 .mask.show { opacity: 1; pointer-events: auto; }
 
-/* 顶部标题栏 */
-/* 顶栏和侧栏顶部同高；作为 container，让里面的状态项按宽度收起 */
-.top { container: topbar / inline-size; min-height: var(--top-height); flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 8px; border-bottom: 1px solid var(--line); background: var(--chat-bg); }
+/* 顶部区域：去掉生硬边框，对话页底部以渐变自然过渡 */
+.top-stack { position: relative; z-index: 12; flex: none; background: var(--chat-bg); }
+.top-stack.fade::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 28px;
+  pointer-events: none;
+  /* 多段缓动渐变：起点贴合顶栏底色，尾部柔和收尾，避免线性渐变的生硬边缘 */
+  background: linear-gradient(
+    to bottom,
+    var(--chat-bg) 0,
+    color-mix(in srgb, var(--chat-bg) 86%, transparent) 18%,
+    color-mix(in srgb, var(--chat-bg) 66%, transparent) 36%,
+    color-mix(in srgb, var(--chat-bg) 44%, transparent) 54%,
+    color-mix(in srgb, var(--chat-bg) 24%, transparent) 71%,
+    color-mix(in srgb, var(--chat-bg) 9%, transparent) 86%,
+    transparent 100%
+  );
+}
+.top {
+  container: topbar / inline-size;
+  min-height: var(--top-height);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px 6px 12px;
+  background: var(--chat-bg);
+}
 .top > .grow { flex: 1; min-width: 8px; }
-/* 路径太长时省略开头，保住最后一级目录名 */
-.cwd { min-width: 0; flex: 0 1 auto; direction: rtl; padding: 0 6px; font-family: var(--font-code); font-size: 12px; color: var(--text-3); cursor: pointer; }
-.cwd:hover { color: var(--text); }
-/* 分支名紧跟在路径后面；空间不够时先缩路径，分支名自己最多占 160px */
-.ib { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--r-sm); color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.ib:hover { background: var(--active); color: var(--text); }
-.ib.on { color: var(--accent-text); background: var(--accent-soft); }
-.ib:disabled { opacity: 0.4; pointer-events: none; }
-.ib.sm { width: 28px; height: 28px; border-radius: var(--r-sm); }
+.cwd {
+  min-width: 0;
+  flex: 0 1 auto;
+  direction: rtl;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.cwd:hover { background: var(--hover); color: var(--text); }
 
-.tabbar { background: var(--chat-bg); }
+.ib {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-sm);
+  color: var(--icon);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ib:hover { background: var(--hover); color: var(--icon-hover); }
+.ib.on { color: var(--text); background: var(--active-pill); }
+.ib:disabled { opacity: 0.4; pointer-events: none; }
 </style>

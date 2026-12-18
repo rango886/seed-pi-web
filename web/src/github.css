@@ -1,219 +1,157 @@
-/* GitHub 风格：两部分互相独立，可以分别开关
-   1. [data-md='github']：只管回复正文的 Markdown（仿 github-markdown-css）
-   2. [data-ui^='github']：整体界面配色和控件外观（仿 GitHub Primer，素白共用控件）
-   选择器都以 :root 开头，是为了比组件里的 scoped 样式（.x[data-v-xxx]）多一级优先级，稳稳盖过去 */
-
-/* ================= 1. Markdown ================= */
-:root[data-md^='github'] {
-  --gh-fg-muted: #59636e;
-  --gh-border: #d1d9e0;
-  --gh-border-muted: #d1d9e0b3;
-  --gh-neutral-muted: #818b981f;
-  --gh-row: #818b980d;
-  --gh-link: #0969da;
-  --gh-btn-bg: #f6f8fa;
-  --gh-btn-hover: #eff2f5;
+/* GitHub 正文排版（参考 ChatGPT 单色克制美学） */
+:root {
+  --gh-fg-muted: var(--text-2);
+  --gh-border: rgba(0, 0, 0, 0.11);
+  --gh-border-muted: rgba(0, 0, 0, 0.065);
+  --gh-neutral-muted: rgba(0, 0, 0, 0.055);
+  --gh-row: rgba(0, 0, 0, 0.02);
+  --gh-btn-bg: #ffffff;
+  --gh-btn-hover: #f4f4f4;
 }
-:root[data-md^='github'][data-theme='dark'] {
-  --gh-fg-muted: #9198a1;
-  --gh-border: #3d444d;
-  --gh-border-muted: #3d444db3;
-  --gh-neutral-muted: #656c7633;
-  --gh-row: #656c761a;
-  --gh-link: #4493f8;
-  --gh-btn-bg: #212830;
-  --gh-btn-hover: #262c36;
+:root[data-theme='dark'] {
+  --gh-fg-muted: var(--text-2);
+  --gh-border: rgba(255, 255, 255, 0.13);
+  --gh-border-muted: rgba(255, 255, 255, 0.075);
+  --gh-neutral-muted: rgba(255, 255, 255, 0.08);
+  --gh-row: rgba(255, 255, 255, 0.025);
+  --gh-btn-bg: #2a2a2a;
+  --gh-btn-hover: #333333;
 }
 
-/* ---- 常规 GitHub ----
-/* 行高和段落间距跟着设置里的滑块走（不再写死，否者选了 GitHub 风格就调不动了） */
-:root[data-md^='github'] .md p,
-:root[data-md^='github'] .md ul,
-:root[data-md^='github'] .md ol,
-:root[data-md^='github'] .md blockquote,
-:root[data-md^='github'] .md table,
-:root[data-md^='github'] .md pre.code { margin: var(--para) 0; }
-:root[data-md^='github'] .md h1,
-:root[data-md^='github'] .md h2,
-:root[data-md^='github'] .md h3,
-:root[data-md^='github'] .md h4,
-:root[data-md^='github'] .md h5,
-:root[data-md^='github'] .md h6 { margin: calc(var(--fs) * 1.5) 0 var(--fs); font-weight: 600; line-height: 1.25; }
-:root[data-md^='github'] .md h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--gh-border-muted); }
-:root[data-md^='github'] .md h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--gh-border-muted); }
-:root[data-md^='github'] .md h3 { font-size: 1.25em; }
-:root[data-md^='github'] .md h4 { font-size: 1em; }
-:root[data-md^='github'] .md h5 { font-size: 0.875em; }
-:root[data-md^='github'] .md h6 { font-size: 0.85em; color: var(--gh-fg-muted); }
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md table,
+.md pre.code { margin: var(--para) 0; }
 
-:root[data-md^='github'] .md ul,
-:root[data-md^='github'] .md ol { padding-left: 2em; }
-:root[data-md^='github'] .md li { margin: 0; }
-:root[data-md^='github'] .md li + li { margin-top: 0.25em; }
-:root[data-md^='github'] .md li > p { margin-top: var(--para); margin-bottom: 0; }
-:root[data-md^='github'] .md li ul,
-:root[data-md^='github'] .md li ol { margin: 0; }
-:root[data-md^='github'] .md li::marker { color: inherit; }
-:root[data-md^='github'] .md input[type='checkbox'] { margin: 0 0.2em 0.25em -1.4em; vertical-align: middle; }
-:root[data-md^='github'] .md li:has(> input[type='checkbox']) { list-style: none; }
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 { margin: calc(var(--fs) * 1.45) 0 calc(var(--fs) * 0.75); font-weight: 600; line-height: 1.3; color: var(--text); }
+.md h1 { font-size: 1.65em; padding-bottom: 0.28em; border-bottom: 1px solid var(--gh-border-muted); }
+.md h2 { font-size: 1.35em; padding-bottom: 0.25em; border-bottom: 1px solid var(--gh-border-muted); }
+.md h3 { font-size: 1.15em; }
+.md h4 { font-size: 1em; }
+.md h5 { font-size: 0.9em; }
+.md h6 { font-size: 0.85em; color: var(--gh-fg-muted); }
 
-:root[data-md^='github'] .md a { color: var(--gh-link); }
-:root[data-md^='github'] .md a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.md ul,
+.md ol { padding-left: 1.8em; }
+.md li { margin: 0; }
+.md li + li { margin-top: 0.25em; }
+.md li > p { margin-top: var(--para); margin-bottom: 0; }
+.md li ul,
+.md li ol { margin: 0; }
+.md li::marker { color: var(--text-3); }
+.md input[type='checkbox'] { margin: 0 0.25em 0.22em -1.4em; vertical-align: middle; accent-color: var(--primary-bg); }
+.md li:has(> input[type='checkbox']) { list-style: none; }
 
-:root[data-md^='github'] .md code { padding: 0.2em 0.4em; margin: 0; font-size: 85%; background: var(--gh-neutral-muted); border-radius: var(--r-sm); white-space: break-spaces; }
+.md a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 0.22em; }
+.md a:hover { text-decoration-color: var(--text); }
 
-/* 代码块：没有标题栏，复制按钮悬停时浮在右上角，跟 GitHub 一样 */
-:root[data-md^='github'] .md pre.code { position: relative; background: var(--code-bg); border: 0; border-radius: var(--r-sm); }
-:root[data-md^='github'] .md pre.code code { padding: 16px; font-size: var(--fs-code); line-height: 1.45; background: none; white-space: pre; }
-:root[data-md^='github'] .md .code-bar { position: absolute; top: 8px; right: 8px; height: auto; padding: 0; border: 0; background: none; opacity: 0; transition: opacity 0.15s; }
-:root[data-md^='github'] .md .code-bar span { display: none; }
-:root[data-md^='github'] .md pre.code:hover .code-bar { opacity: 1; }
-:root[data-md^='github'] .md .copy-btn { padding: 4px 8px; border: 1px solid var(--gh-border); border-radius: var(--r-sm); background: var(--gh-btn-bg); color: var(--gh-fg-muted); }
-:root[data-md^='github'] .md .copy-btn:hover { background: var(--gh-btn-hover); color: var(--text); }
-/* 工具条在 github 主题里跟代码块的复制按钮对齐（top 8px）；源码模式下标题栏本来就是浮起来的，不用让位 */
-:root[data-md^='github'] .md .md-diagram .dgm-bar { top: 8px; right: 8px; }
-:root[data-md^='github'] .md .md-diagram:not(.err) .dgm-code .code-bar { padding-right: 0; }
-/* 源码模式下 pre 的上下 margin 会把它整体推下去，跟浮着的“图示”按钮错开一行，去掉 */
-:root[data-md^='github'] .md .md-diagram .dgm-code { margin: 0; }
+.md code {
+  padding: 0.18em 0.42em;
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 86%;
+  background: var(--gh-neutral-muted);
+  border-radius: var(--r-xs);
+  white-space: break-spaces;
+}
+
+/* 代码块：无顶栏边框噪音，复制按钮悬停浮于右上角 */
+.md pre.code {
+  position: relative;
+  background: var(--code-bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.md pre.code code {
+  display: block;
+  overflow-x: auto;
+  padding: 14px 16px;
+  font-family: var(--font-code);
+  font-size: var(--fs-code);
+  line-height: 1.5;
+  background: none;
+  border-radius: 0;
+  white-space: pre;
+}
+.md .code-bar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.md .code-bar span { display: none; }
+.md pre.code:hover .code-bar,
+.md pre.code:focus-within .code-bar { opacity: 1; }
+.md .copy-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--gh-btn-bg);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.md .copy-btn:hover { background: var(--gh-btn-hover); color: var(--text); }
 @media (hover: none) {
-  :root[data-md^='github'] .md .code-bar { opacity: 1; }
+  .md .code-bar { opacity: 1; }
 }
 
-:root[data-md^='github'] .md blockquote { padding: 0 1em; color: var(--gh-fg-muted); border-left: 0.25em solid var(--gh-border); background: none; border-radius: 0; }
-
-:root[data-md^='github'] .md table { border-collapse: collapse; border-spacing: 0; border: 0; border-radius: 0; display: block; width: max-content; max-width: 100%; overflow: auto; font-variant-numeric: tabular-nums; }
-:root[data-md^='github'] .md th,
-:root[data-md^='github'] .md td { padding: 6px 13px; border: 1px solid var(--gh-border); }
-:root[data-md^='github'] .md th { font-weight: 600; background: none; }
-:root[data-md^='github'] .md tr { border-top: 1px solid var(--gh-border-muted); }
-:root[data-md^='github'] .md tr:nth-child(2n) { background: var(--gh-row); }
-
-:root[data-md^='github'] .md hr { height: 0.25em; padding: 0; margin: calc(var(--fs) * 1.5) 0; background: var(--gh-border); border: 0; }
-:root[data-md^='github'] .md img { border-radius: var(--r-md); background: transparent; }
-
-/* ================= 2. 整体界面 ================= */
-:root[data-ui^='github'] {
-  --bg: #f6f8fa;
-  --panel: #ffffff;
-  --panel-2: #f6f8fa;
-  --chat-bg: #ffffff;
-  --bubble-ai: #ffffff;
-  --elev: #ffffff;
-  --text: #1f2328;
-  --text-2: #59636e;
-  --text-3: #818b98;
-  --line: #d1d9e0;
-  --line-2: #d1d9e0b3;
-  --hover: #818b981a;
-  --active: #818b9826;
-  --code-bg: #f6f8fa;
-  --inline-code: #818b981f;
-  --shadow-sm: 0 1px 0 #1f23280a;
-  --shadow: 0 1px 0 #1f23280a, 0 1px 3px #1f23280f;
-  --shadow-lg: 0 0 0 1px #d1d9e080, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
-  --ok: #1a7f37;
-  --err: #d1242f;
-  --warn: #9a6700;
-  --err-bg: #ffebe9;
-  --add-bg: #dafbe1;
-  --add-fg: #116329;
-  --del-bg: #ffebe9;
-  --del-fg: #82071e;
-  --scroll: #818b9866;
-  --term-bg: #ffffff;
-  /* GitHub 的按钮：灰底细边；主按钮是标志性的绿色 */
-  --gh-btn: #f6f8fa;
-  --gh-btn-h: #eff2f5;
-  --gh-green: #1f883d;
-  --gh-green-h: #1c8139;
-  --gh-tab: #fd8c73;
-  /* 代码高亮：Primer 的 prettylights 配色 */
-  --hl-comment: #59636e;
-  --hl-keyword: #cf222e;
-  --hl-string: #0a3069;
-  --hl-number: #0550ae;
-  --hl-title: #6639ba;
-  --hl-var: #953800;
-  --hl-meta: #59636e;
+.md blockquote {
+  padding: 0 1em;
+  color: var(--gh-fg-muted);
+  border-left: 3px solid var(--gh-border);
+  background: none;
+  border-radius: 0;
 }
-/* GitHub 深色也走纯黑底（不要那种蓝灰色），只保留 GitHub 的绿/红/蓝强调色 */
-:root[data-ui^='github'][data-theme='dark'] {
-  --bg: #000000;
-  --panel: #0b0b0b;
-  --panel-2: #121212;
-  --chat-bg: #000000;
-  --bubble-ai: #0b0b0b;
-  --elev: #161616;
-  --text: #ededed;
-  --text-2: #a0a0a0;
-  --text-3: #6b6b6b;
-  --line: #262626;
-  --line-2: #1d1d1d;
-  --hover: #ffffff14;
-  --active: #ffffff1f;
-  --code-bg: #0f0f0f;
-  --inline-code: #ffffff14;
-  --shadow-sm: 0 0 transparent;
-  --shadow: 0 0 0 1px #262626;
-  --shadow-lg: 0 0 0 1px #2e2e2e, 0 8px 24px #000000;
-  --ok: #3fb950;
-  --err: #f85149;
-  --warn: #d29922;
-  --err-bg: #f851491a;
-  --add-bg: #2ea04326;
-  --add-fg: #7ee787;
-  --del-bg: #f8514926;
-  --del-fg: #ffa198;
-  --scroll: #ffffff26;
-  --term-bg: #000000;
-  --gh-btn: #161616;
-  --gh-btn-h: #1e1e1e;
-  --gh-green: #238636;
-  --gh-green-h: #29903b;
-  --gh-tab: #f78166;
-  --hl-comment: #8b8b8b;
-  --hl-keyword: #ff7b72;
-  --hl-string: #a5d6ff;
-  --hl-number: #79c0ff;
-  --hl-title: #d2a8ff;
-  --hl-var: #ffa657;
-  --hl-meta: #8b8b8b;
+.md blockquote > :first-child { margin-top: 0; }
+.md blockquote > :last-child { margin-bottom: 0; }
+
+/* 表格：参考 Codex 截图的清爽水平线分割，克制无外框噪音 */
+.md .md-table { max-width: 100%; overflow-x: auto; }
+.md table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  border: 0;
+  width: 100%;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
 }
+.md th,
+.md td {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--gh-border-muted);
+  text-align: left;
+  vertical-align: top;
+}
+.md th {
+  font-weight: 600;
+  color: var(--text);
+  border-bottom-color: var(--gh-border);
+  background: none;
+}
+.md tr:last-child td { border-bottom: 0; }
 
-/* 按钮、输入框 */
-:root[data-ui^='github'] .btn { background: var(--gh-btn); border-color: var(--line); box-shadow: var(--shadow-sm); font-weight: 500; }
-:root[data-ui^='github'] .btn:hover { background: var(--gh-btn-h); border-color: var(--line); }
-:root[data-ui^='github'] .btn.flat { background: transparent; border-color: transparent; box-shadow: none; }
-:root[data-ui^='github'] .btn.flat:hover { background: var(--hover); }
-:root[data-ui^='github'] .btn.primary { background: var(--gh-green); border-color: #1f232826; color: #fff; }
-:root[data-ui^='github'] .btn.primary:hover { background: var(--gh-green-h); }
-:root[data-ui^='github'] .btn.danger { color: var(--err); }
-:root[data-ui^='github'] .btn.danger:hover { background: var(--err); border-color: var(--err); color: #fff; }
-:root[data-ui^='github'] .input { background: var(--panel); }
-:root[data-ui^='github'] .input:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-
-/* 标签页：GitHub 仓库页那种底部橙色下划线 */
-:root[data-ui^='github'] .tab.active { background: var(--panel); border-color: var(--line); color: var(--text); border-radius: var(--r-sm) var(--r-sm) 0 0; }
-
-/* 列表选中：浅灰底 + 左侧一根蓝色竖条（GitHub ActionList 的样子） */
-:root[data-ui^='github'] .sel.active { background: var(--active); }
-:root[data-ui^='github'] .sess.active { background: var(--active); box-shadow: none; }
-:root[data-ui^='github'] .sess.active::before { content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 4px; border-radius: var(--r-sm); background: var(--accent); }
-:root[data-ui^='github'] .sess.active .stitle { color: var(--text); }
-
-/* 输入框：聚焦时一圈主题色描边；发送键用 GitHub 绿 */
-:root[data-ui^='github'] .box { box-shadow: var(--shadow); }
-:root[data-ui^='github'] .box.focused { border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent); }
-/* 状态栏的分割线：聚焦时只变主题色，保持 1px，比加粗的边框细一点 */
-:root[data-ui^='github'] .chip { background: var(--gh-btn); }
-:root[data-ui^='github'] .chip:hover,
-:root[data-ui^='github'] .chip.on { background: var(--gh-btn-h); border-color: var(--line); color: var(--text); }
-:root[data-ui^='github'] .send { background: var(--gh-green); }
-:root[data-ui^='github'] .send:hover { background: var(--gh-green-h); }
-:root[data-ui^='github'] .send:disabled { background: var(--gh-btn); color: var(--text-2); border-color: var(--line); }
-
-/* 思考 / 工具卡片的小标签：不再描边，跟着上面的 .blk-chip 走；只把悬停底色换成 GitHub 的 */
-:root[data-ui^='github'] .blk-head:hover { background: var(--panel-2); }
-
-/* 弹层 */
-:root[data-ui^='github'] .modal-mask { background: #1f232866; backdrop-filter: none; }
+.md hr {
+  height: 1px;
+  padding: 0;
+  margin: calc(var(--fs) * 1.4) 0;
+  background: var(--gh-border-muted);
+  border: 0;
+}
+.md img { border-radius: var(--r-md); background: transparent; }

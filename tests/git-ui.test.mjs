@@ -65,6 +65,23 @@ test('normal preview, staged, working and total diffs have independent reusable 
   assert.equal(S.activeTab, 'chat');
 });
 
+test('background resource tabs keep their filenames, load only on activation and reuse existing tabs', async () => {
+  const { store: m, calls } = await modules();
+  const { S } = m;
+  m.openFile('/skills/a/SKILL.md', { label: 'a' });
+  m.openFile('/skills/b/SKILL.md', { label: 'b', background: true });
+  await vue.nextTick();
+  assert.equal(S.activeTab, '/skills/a/SKILL.md');
+  assert.equal(S.tabs[1].label, 'b');
+  assert.equal(S.tabs[1].name, 'SKILL.md');
+  assert.equal(calls.filter(c => c.url === '/api/fs/read').length, 1);
+  m.openFile('/skills/b/SKILL.md');
+  await vue.nextTick();
+  assert.equal(S.tabs.length, 2);
+  assert.equal(S.activeTab, '/skills/b/SKILL.md');
+  assert.equal(calls.filter(c => c.url === '/api/fs/read').length, 2);
+});
+
 test('VS Code style groups retain MM in both groups; decorations aggregate directories and ignored ancestors', async () => {
   const { store: { S }, git: { G, changeGroups, gitMark } } = await modules();
   S.cwd = 'C:/repo/src'; S.info.platform = 'win32'; G.cwd = S.cwd;

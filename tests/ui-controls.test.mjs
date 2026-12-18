@@ -48,13 +48,13 @@ test('settings use flat grouped surfaces, no helper notes, collapsible previews 
   assert.doesNotMatch(head, /exportSettings|resetSettings|fileInput.click/);
   const foot = template.match(/<footer[\s\S]*?<\/footer>/)[0];
   for (const action of ['exportSettings', 'fileInput.click()', 'resetSettings']) assert.ok(foot.includes(action));
-  assert.match(source, /\.settings-drawer \{[^}]*background: var\(--panel\)/);
-  assert.match(source, /section \+ section \{ border-top: 1px solid var\(--line\)/);
+  assert.match(source, /\.settings-drawer \{[^}]*background: var\(--elev\)/);
+  assert.match(source, /section \+ section \{ border-top: 1px solid var\(--line-2\)/);
   assert.doesNotMatch(source.match(/\.card \{([^}]+)\}/)[1], /border|background|shadow/);
-  assert.doesNotMatch(settings, /modern|现代/);
-  assert.match(app, /--top-height: 36px/);
-  assert.match(app, /\.top \{[^}]*min-height: var\(--top-height\)[^}]*padding: 4px 6px 4px 8px/);
-  assert.match(side, /\.brand \{[^}]*padding: 18px var\(--side-gutter\) 18px calc\(var\(--side-gutter\) \+ 6px\)/);
+  assert.doesNotMatch(settings, /modern|现代|ACCENTS|uiStyle:\s*'/);
+  assert.match(app, /--top-height: 46px/);
+  assert.match(app, /\.top-stack\.fade::after/);
+  assert.match(side, /\.brand \{[^}]*height: 48px/);
 });
 
 test('composer drops the context ring for a pi-style bottom status bar; usage state still behaves', async (t) => {
@@ -164,12 +164,15 @@ test('composer top edge resizes upward, clamps and resets without persisting hei
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) assert.ok(source.includes(`@${event}="finishComposerResize"`));
 });
 
-test('welcome uses the sidebar logo, aligned label-first shortcuts and current send-key setting', async (t) => {
+test('welcome keeps the pi mark while the sidebar uses a text-only Pi logo, aligned label-first shortcuts and current send-key setting', async (t) => {
   const source = await fs.readFile(new URL('../web/src/components/ChatView.vue', import.meta.url), 'utf8');
   const sidebar = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
   const welcome = source.slice(source.indexOf('class="welcome"'), source.indexOf('v-for="(m, i)'));
-  assert.match(welcome, /<Icon name="pi"/);
-  assert.match(sidebar, /class="logo"[^>]*><Icon name="pi"/);
+  assert.match(welcome, /<button [^>]*v-pi-mark/);
+  assert.match(source, /\.welcome \.big::before \{[^}]*background: var\(--pi-image, url\('\/pi\.svg'\)\)/);
+  assert.match(welcome, /<WelcomeResources v-if="S\.agent && !S\.agent\.saved && !S\.detached"/);
+  assert.match(sidebar, /\.name \{[^}]*letter-spacing: 0\.0[1-9]em/);
+  assert.match(sidebar, /<div class="brand-logo">\s*<span class="name">Pi<\/span>\s*<\/div>/);
   assert.doesNotMatch(welcome, /S\.cwd|wcwd|π|粘贴图片|侧栏文件点/);
   assert.match(welcome, /<span>\{\{ label \}\}<\/span><kbd>\{\{ key \}\}<\/kbd>/);
   assert.match(source, /\.tip \{[^}]*grid-template-columns: minmax\(0, 1fr\) max-content/);
@@ -184,7 +187,7 @@ test('welcome uses the sidebar logo, aligned label-first shortcuts and current s
   } });
   const rows = () => s.shortcutGroups.value.flatMap(group => group.rows);
   const keys = rows().map(([key]) => key);
-  for (const key of ['Enter', 'Shift+Enter', 'Alt+Enter', 'Alt+N', 'Alt+Shift+N', '/', '!', '!!', '@', 'Ctrl+V', 'Ctrl+P', 'Ctrl+L', 'Ctrl+B', 'Ctrl+E', 'Ctrl+`', 'Ctrl+,', 'Esc', 'Home / End', 'Ctrl+Home / Ctrl+End', 'Tab / →', '0']) {
+  for (const key of ['Enter', 'Shift+Enter', 'Alt+Enter', 'Alt+N', 'Alt+Shift+N', '/', '!', '!!', '@', 'Ctrl+V', 'Ctrl+K', 'Ctrl+P', 'Ctrl+L', 'Ctrl+B', 'Ctrl+E', 'Ctrl+`', 'Ctrl+,', 'Esc', 'Home / End', 'Ctrl+Home / Ctrl+End', 'Tab / →', '0']) {
     assert.ok(keys.includes(key), 'documented shortcut: ' + key);
   }
   UI.sendKey = 'ctrlEnter';
@@ -192,11 +195,55 @@ test('welcome uses the sidebar logo, aligned label-first shortcuts and current s
   assert.equal(rows()[1][0], 'Enter');
   assert.equal(rows()[1][1], '换行');
   assert.equal(s.shortcutsOpen.value, false, 'shortcuts are collapsed by default');
-  assert.match(welcome, /<button[^>]*class="big"[^>]*:aria-expanded="shortcutsOpen"[^>]*@click="shortcutsOpen = !shortcutsOpen"><Icon name="pi"/);
+  assert.match(welcome, /<button[^>]*class="big"[^>]*:aria-expanded="shortcutsOpen"[^>]*@click="shortcutsOpen = !shortcutsOpen">/);
   assert.doesNotMatch(source, /shortcuts-toggle/);
   assert.match(welcome, /<div v-if="shortcutsOpen" id="welcome-shortcuts" class="tips">/);
   assert.match(source, /\.welcome \{[^}]*padding: 32px 0;[^}]*justify-content: center/);
   assert.match(source, /\.welcome \.big \{[^}]*border: 0;[^}]*cursor: pointer/);
+});
+
+test('welcome previews ignore stale responses and refresh when a new draft uses the same directory', async (t) => {
+  const S = vue.reactive({ cwd: '/first', lazy: {} });
+  const pending = [];
+  const http = { get: url => new Promise(resolve => pending.push({ url, resolve })) };
+  const { state: s } = await setup(t, 'WelcomeResources.vue', { imports: { '../store.js': { S, openFile() {} }, '../api.js': { http } } });
+  S.cwd = '/next';
+  S.lazy = {};
+  await vue.nextTick();
+  assert.deepEqual(pending.map(p => p.url), ['/api/resources?cwd=%2Ffirst', '/api/resources?cwd=%2Fnext']);
+  pending[1].resolve({ skills: [{ name: 'current' }] });
+  pending[0].resolve({ skills: [{ name: 'stale' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.resources.value.skills[0].name, 'current');
+  s.expanded.value = 'skills';
+  S.lazy = {};
+  await vue.nextTick();
+  assert.equal(s.expanded.value, '');
+  assert.equal(s.resources.value, null);
+  assert.equal(pending.length, 3);
+});
+
+test('resource categories open named tabs, keeping extra files in the background', async (t) => {
+  const S = vue.reactive({ cwd: '/repo', lazy: {} });
+  const opened = [];
+  const http = { get: async () => ({
+    context: ['/repo/AGENTS.md', '/home/AGENTS.md'].map(path => ({ path, name: 'AGENTS.md' })),
+    skills: ['first', 'second'].map(name => ({ name, path: `/skills/${name}/SKILL.md` })),
+    extensions: [],
+  }) };
+  const openFile = (path, { label, background }) => opened.push({ path, label, background });
+  const { state: s } = await setup(t, 'WelcomeResources.vue', { imports: { '../store.js': { S, openFile }, '../api.js': { http } } });
+  await new Promise(resolve => setImmediate(resolve));
+  const [context, skills] = s.groups.value;
+  assert.equal(context.items[0].label, 'repo/AGENTS.md');
+  assert.equal(context.items[1].label, 'home/AGENTS.md');
+  s.openItems(skills.items, { button: 0 });
+  s.openItems([context.items[0]], { ctrlKey: true });
+  assert.deepEqual(opened, [
+    { path: '/skills/first/SKILL.md', label: 'first', background: false },
+    { path: '/skills/second/SKILL.md', label: 'second', background: true },
+    { path: '/repo/AGENTS.md', label: 'repo/AGENTS.md', background: true },
+  ]);
 });
 
 test('sidebar directory trigger opens the full picker directly, while the icon keeps its quick menu', async (t) => {
@@ -229,7 +276,7 @@ test('directory picker has folder icons and ordered actions next to the path inp
   const nodes = [...walk(descriptor.template.ast)];
   const hasClass = (node, name) => node.props?.some(p => p.name === 'class' && p.value?.content.split(' ').includes(name));
   const top = nodes.find(node => hasClass(node, 'top'));
-  const buttons = top.children.filter(node => node.tag === 'button');
+  const buttons = top.children.filter(node => node.tag === 'button' && !hasClass(node, 'close-btn'));
   assert.deepEqual(buttons.map(node => node.children[0].content), ['创建', '新标签']);
   assert.deepEqual(buttons.map(node => node.props.find(p => p.name === 'on' && p.arg.content === 'click').exp.content), ['openCurrent', 'newTab']);
   assert.ok(top.children.some(node => hasClass(node, 'pathbox')));
@@ -244,22 +291,12 @@ test('directory picker has folder icons and ordered actions next to the path inp
   }
 });
 
-test('empty composer send button matches toolbar borders and surfaces in every theme', async () => {
-  const read = path => fs.readFile(new URL('../web/src/' + path, import.meta.url), 'utf8');
-  const [composer, github, pi] = await Promise.all([read('components/Composer.vue'), read('github.css'), read('pi.css')]);
+test('empty composer send button uses muted monochrome Codex pill styling', async () => {
+  const composer = await fs.readFile(new URL('../web/src/components/Composer.vue', import.meta.url), 'utf8');
   const disabled = composer.match(/\.send:disabled \{([^}]+)\}/)[1];
-  assert.match(disabled, /border: 1px solid var\(--line\)/);
-  assert.match(disabled, /background: var\(--panel-2\)/);
-  assert.match(disabled, /color: var\(--text-2\)/);
+  assert.match(disabled, /background: var\(--active-pill\)/);
+  assert.match(disabled, /color: var\(--text-3\)/);
   assert.match(composer, /:disabled="disabled \|\| !hasInput"/, 'empty input still cannot submit');
-  const githubDisabled = github.match(/\.send:disabled \{([^}]+)\}/)[1];
-  assert.match(githubDisabled, /background: var\(--gh-btn\)/);
-  assert.match(githubDisabled, /border-color: var\(--line\)/);
-  assert.match(githubDisabled, /color: var\(--text-2\)/);
-  const piDisabled = pi.match(/\.send:disabled \{([^}]+)\}/)[1];
-  assert.match(piDisabled, /background: transparent/);
-  assert.match(piDisabled, /border-color: var\(--pi-dim\)/);
-  assert.match(piDisabled, /color: var\(--pi-muted\)/);
 });
 
 test('file panel omits the cwd row while preserving root directory actions on its background', async (t) => {
@@ -381,29 +418,26 @@ test('toast dismissal only removes the selected notice, including keyboard-acces
   assert.match(source, /<button type="button" class="toast-close"[^>]*aria-label="关闭通知"[^>]*@click.stop="dismiss\(t.id\)"/);
 });
 
-test('toast stack sits below the top-right toolbar, fits small viewports and uses theme tokens', async () => {
+test('toast stack sits below the top-right toolbar with unclipped shadow padding and theme tokens', async () => {
   const source = await fs.readFile(new URL('../web/src/components/Toasts.vue', import.meta.url), 'utf8');
-  const pi = await fs.readFile(new URL('../web/src/pi.css', import.meta.url), 'utf8');
   const stack = source.match(/\.toasts \{([^}]+)\}/)[1];
   const card = source.match(/\.toast \{([^}]+)\}/)[1];
   assert.match(stack, /position: fixed/);
-  assert.match(stack, /top: calc\(56px \+ env\(safe-area-inset-top, 0px\)\)/);
-  assert.match(stack, /right: calc\(16px \+ env\(safe-area-inset-right, 0px\)\)/);
+  assert.match(stack, /top: calc\(44px \+ env\(safe-area-inset-top, 0px\)\)/);
+  assert.match(stack, /padding: 12px 16px 24px 20px/);
   assert.doesNotMatch(stack, /(?:^|;)\s*bottom:/);
-  assert.match(stack, /width: min\(380px, calc\(100vw - 32px/);
   assert.match(stack, /max-height: calc\(100dvh/);
-  assert.match(stack, /overflow-x: hidden/, 'horizontal slide transitions must not flash a bottom scrollbar');
-  assert.match(stack, /overflow-y: auto/, 'long notification stacks must remain vertically scrollable');
+  assert.match(stack, /overflow-x: hidden/);
+  assert.match(stack, /overflow-y: auto/);
   assert.match(stack, /pointer-events: none/);
-  for (const token of ['--elev', '--text', '--line', '--r-md', '--shadow', '--font', '--fs-sm']) {
+  for (const token of ['--elev', '--text', '--line', '--r-lg', '--font', '--fs-sm']) {
     assert.ok(card.includes(`var(${token})`), token);
   }
   assert.match(card, /pointer-events: auto/);
-  assert.doesNotMatch(card, /border-left:/, 'use the same clean card borders as the rest of the UI');
+  assert.doesNotMatch(card, /border-left:/);
   assert.match(source, /\.toast.error \{ --notice-color: var\(--err\)/);
   assert.match(source, /\.toast.warning \{ --notice-color: var\(--warn\)/);
   assert.match(source, /prefers-reduced-motion: reduce/);
-  assert.match(pi, /:root\[data-ui='pi'\] \.toast,/);
 });
 
 test('custom select aligns to trigger, focuses current choice, selects with keyboard and dismisses', async (t) => {
@@ -466,8 +500,8 @@ test('page content and lightbox use native context menus while special controls 
 
 test('assistant text blocks expose per-block hover copy-markdown actions and inline meta after streaming finishes', async (t) => {
   const read = path => fs.readFile(new URL('../web/src/' + path, import.meta.url), 'utf8');
-  const [src, pi, menus, settingsPanel, settingsMod] = await Promise.all([
-    read('components/MessageItem.vue'), read('pi.css'), read('menus.js'), read('components/Settings.vue'), read('settings.js'),
+  const [src, menus, settingsPanel, settingsMod] = await Promise.all([
+    read('components/MessageItem.vue'), read('menus.js'), read('components/Settings.vue'), read('settings.js'),
   ]);
   const desc = parse(src).descriptor;
   assert.match(desc.template.content, /class="ai-text"/);
@@ -478,7 +512,6 @@ test('assistant text blocks expose per-block hover copy-markdown actions and inl
   assert.match(desc.styles[0].content, /\.ai-actions:hover, \.ai-actions:focus-within, \.ai-actions\.copied \{ opacity: 1; \}/);
   assert.doesNotMatch(desc.styles[0].content, /\.ai-text:hover/, 'hovering over body prose does not reveal the action row');
   assert.match(desc.styles[0].content, /@media \(hover: none\) \{[^}]*\.ai-actions \{ opacity: 1; \}/);
-  assert.match(pi, /:root\[data-ui='pi'\] \.thinking-block \+ \.ai-text \.ai-bubble \{ padding-top: 0; \}/);
   assert.doesNotMatch(menus + settingsPanel, /显示时间、模型与用量|showMeta/);
   assert.doesNotMatch(settingsMod, /showMeta:\s*false/);
 

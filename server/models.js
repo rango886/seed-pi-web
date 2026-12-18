@@ -1,4 +1,4 @@
-// 复用已安装 pi 的模型模块；不创建会话、不起子进程、不联网刷新目录。
+// 使用本机 Pi 的公开 SDK，不启动 Pi 子进程，不写会话文件，不联网刷新模型目录。
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -36,51 +36,58 @@ async function findPackage() {
   throw new Error('找不到已安装的 pi 模型模块，请安装 @earendil-works/pi-coding-agent');
 }
 
-// 只缓存模块导入；每次查询都重新读取模型配置、目录缓存和认证信息。
+// Pi 通常安装在 Web 项目之外，且包仅提供 ESM 入口。按 exports.import 加载，
+// 不依赖包内 dist 的文件布局，也不另外安装一份与 CLI 版本不同的 SDK。
+async function importPublic(root, key) {
+  const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+  const entry = pkg.exports?.[key];
+  const file = typeof entry === 'string' ? entry : entry?.import ?? entry?.default;
+  if (typeof file !== 'string') throw new Error(`${pkg.name} ${pkg.version} 没有提供 SDK 入口 ${key}`);
+  return import(pathToFileURL(path.resolve(root, file)).href);
+}
+
+export const piPackageRoot = findPackage();
+export const piSdk = piPackageRoot.then((root) => importPublic(root, '.'));
+
+// 思考档位使用同一安装下 @earendil-works/pi-ai/models 的公开接口。
 export const modelModules = (async () => {
-  const root = await findPackage();
-  const require = createRequire(path.join(root, 'package.json'));
-  let aiPath;
-  for (const dir of require.resolve.paths('@earendil-works/pi-ai') || []) {
-    const file = path.join(dir, '@earendil-works/pi-ai/dist/models.js');
-    try { await fs.access(file); aiPath = file; break; } catch {}
+  const sdk = await piSdk;
+  const require = createRequire(path.join(await piPackageRoot, 'package.json'));
+  const name = '@earendil-works/pi-ai';
+  for (const dir of require.resolve.paths(name) || []) {
+    const root = path.join(dir, name);
+    try { await fs.access(path.join(root, 'package.json')); } catch { continue; }
+    const { getSupportedThinkingLevels } = await importPublic(root, './models');
+    return { sdk, getSupportedThinkingLevels };
   }
-  if (!aiPath) throw new Error('找不到 pi-ai 模型模块');
-  const [runtime, ai, resolver] = await Promise.all([
-    import(pathToFileURL(path.join(root, 'dist/core/model-runtime.js')).href),
-    import(pathToFileURL(aiPath).href),
-    import(pathToFileURL(path.join(root, 'dist/core/model-resolver.js')).href),
-  ]);
-  return { ...runtime, ...ai, findInitialModel: resolver.findInitialModel };
+  throw new Error('找不到 pi-ai 模型模块');
 })();
 // 安装缺失时不产生未处理的 rejection，查询时仍向用户报告错误。
 modelModules.catch(() => {});
 
 export async function readModelCatalog(cwd) {
-  const { ModelRuntime, getSupportedThinkingLevels, clampThinkingLevel, findInitialModel } = await modelModules;
-  const runtime = await ModelRuntime.create({
-    authPath: path.join(agentDir(), 'auth.json'),
-    modelsPath: path.join(agentDir(), 'models.json'),
+  const { sdk, getSupportedThinkingLevels } = await modelModules;
+  const dir = agentDir();
+  const runtime = await sdk.ModelRuntime.create({
+    authPath: path.join(dir, 'auth.json'),
+    modelsPath: path.join(dir, 'models.json'),
     allowModelNetwork: false,
   });
   const error = runtime.getError();
   if (error) throw new Error(error);
   const models = runtime.getAvailableSnapshot().map((model) => ({ ...model, thinkingLevels: getSupportedThinkingLevels(model) }));
-  const settings = {};
-  for (const file of [path.join(agentDir(), 'settings.json'), ...(cwd ? [path.join(cwd, '.pi/settings.json')] : [])]) {
-    try { Object.assign(settings, JSON.parse(await fs.readFile(file, 'utf8'))); }
-    catch (e) { if (e.code !== 'ENOENT') throw e; }
-  }
-  const initial = await findInitialModel({
-    scopedModels: [], isContinuing: false, modelRuntime: runtime,
-    defaultProvider: settings.defaultProvider, defaultModelId: settings.defaultModel,
-    defaultThinkingLevel: settings.defaultThinkingLevel, modelThinkingLevels: settings.modelThinkingLevels,
+  // 默认模型的选择和降档交给 SDK。传入未 reload 的空加载器，不为查询执行扩展或安装包。
+  const workspace = cwd || process.cwd();
+  const settingsManager = sdk.SettingsManager.create(workspace, dir, { projectTrusted: !!cwd });
+  const options = { cwd: workspace, agentDir: dir, settingsManager };
+  const { session } = await sdk.createAgentSession({
+    ...options, modelRuntime: runtime, noTools: 'all',
+    sessionManager: sdk.SessionManager.inMemory(workspace),
+    resourceLoader: new sdk.DefaultResourceLoader({ ...options, noExtensions: true }),
   });
-  return {
-    models,
-    defaults: {
-      model: initial.model || null,
-      thinkingLevel: initial.model ? clampThinkingLevel(initial.model, initial.thinkingLevel) : 'off',
-    },
-  };
+  try {
+    return { models, defaults: { model: session.model || null, thinkingLevel: session.thinkingLevel } };
+  } finally {
+    session.dispose();
+  }
 }

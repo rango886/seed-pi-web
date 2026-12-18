@@ -13,26 +13,26 @@ const inst = new Map(); // id -> { term, fit, el, attached }
 
 const LIGHT = {
   background: '#ffffff',
-  foreground: '#1f2329',
-  cursor: '#3b82f6',
+  foreground: '#171717',
+  cursor: '#171717',
   cursorAccent: '#ffffff',
-  selectionBackground: 'rgba(59,130,246,0.25)',
+  selectionBackground: 'rgba(0,0,0,0.14)',
   black: '#000000', red: '#c91b00', green: '#00a600', yellow: '#a68a00', blue: '#0b55c4', magenta: '#a626a4', cyan: '#0184bc', white: '#a0a0a0',
   brightBlack: '#666666', brightRed: '#e45649', brightGreen: '#2e9e44', brightYellow: '#c18401', brightBlue: '#4296fa', brightMagenta: '#c050c0', brightCyan: '#26a6c6', brightWhite: '#d0d0d0',
 };
 const DARK = {
-  background: '#16171a',
-  foreground: '#e4e6eb',
-  cursor: '#60a5fa',
-  cursorAccent: '#16171a',
-  selectionBackground: 'rgba(96,165,250,0.3)',
+  background: '#161616',
+  foreground: '#ededed',
+  cursor: '#ededed',
+  cursorAccent: '#161616',
+  selectionBackground: 'rgba(255,255,255,0.18)',
   black: '#1e1e1e', red: '#f87171', green: '#4ade80', yellow: '#facc15', blue: '#60a5fa', magenta: '#c084fc', cyan: '#22d3ee', white: '#d4d4d4',
   brightBlack: '#6b7280', brightRed: '#fca5a5', brightGreen: '#86efac', brightYellow: '#fde047', brightBlue: '#93c5fd', brightMagenta: '#d8b4fe', brightCyan: '#67e8f9', brightWhite: '#ffffff',
 };
-const theme = () => ({ ...(view.dark ? DARK : LIGHT), cursor: UI.accent });
+const theme = () => (view.dark ? DARK : LIGHT);
 const font = () => getComputedStyle(document.documentElement).getPropertyValue('--font-code');
 watch(
-  () => [view.dark, UI.accent, UI.codeFont, UI.codeFontSize],
+  () => [view.dark, UI.codeFont, UI.codeFontSize],
   () =>
     nextTick(() => {
       for (const x of inst.values()) {

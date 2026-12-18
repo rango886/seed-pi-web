@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { S, openDirPicker, restartExited, viewer } from '../store.js';
 import MessageItem from './MessageItem.vue';
+import WelcomeResources from './WelcomeResources.vue';
 import Composer from './Composer.vue';
 import ConversationBranches from './ConversationBranches.vue';
 import ChatOutline from './ChatOutline.vue';
@@ -25,6 +26,26 @@ let loadingMore = false;
 let stick = true;
 const away = ref(false); // 离底部比较远时显示回到底部按钮
 const shortcutsOpen = ref(false);
+
+// CSS 缩放 SVG 时浏览器可能直接按 64px 栅格化。先生成 8 倍位图，后续新对话复用。
+let piBitmap;
+const vPiMark = {
+  async mounted(button) {
+    piBitmap ??= renderPiBitmap().catch(() => null);
+    const url = await piBitmap;
+    if (url) button.style.setProperty('--pi-image', `url("${url}")`);
+  },
+};
+async function renderPiBitmap() {
+  const image = new Image();
+  image.src = '/pi.svg';
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL();
+}
+
 // π 图标的“招呼”动画只放给第一次见面的人看：点开过快捷键就写进 localStorage，之后 π 回归静态。
 const welcomeSeen = ref((() => { try { return localStorage.getItem('seed-pi-web-welcome-seen') === '1'; } catch { return false; } })());
 watch(shortcutsOpen, (open) => {
@@ -291,9 +312,10 @@ const shortcutGroups = computed(() => [
     ['↑ / ↓', '历史输入（输入框为空时）'],
   ] },
   { title: '会话与界面', rows: [
-    ['Alt+N', '新会话'],
-    ['Alt+Shift+N', '其他新建'],
-    ['Alt+T', '临时会话'],
+    ['Alt+N', '当前目录新建'],
+    ['Alt+T', '临时对话'],
+    ['Alt+Shift+N', '选择目录新建'],
+    ['Ctrl+K', '搜索对话'],
     ['Ctrl+P', '切换会话'],
     ['Ctrl+L', '切换模型'],
     ['Ctrl+B', '显示 / 隐藏会话侧栏'],
@@ -356,8 +378,9 @@ const shortcutGroups = computed(() => [
         </div>
 
         <div v-if="!S.messages.length && !S.agentExited" class="welcome">
-          <button type="button" class="big" :class="{ idle: !welcomeSeen }" :aria-expanded="shortcutsOpen" aria-controls="welcome-shortcuts" :aria-label="shortcutsOpen ? '收起快捷键' : '显示快捷键'" :title="shortcutsOpen ? '收起快捷键' : '显示快捷键'" @click="shortcutsOpen = !shortcutsOpen"><Icon name="pi" :size="34" /></button>
+          <button type="button" class="big" v-pi-mark :class="{ idle: !welcomeSeen }" :aria-expanded="shortcutsOpen" aria-controls="welcome-shortcuts" :aria-label="shortcutsOpen ? '收起快捷键' : '显示快捷键'" :title="shortcutsOpen ? '收起快捷键' : '显示快捷键'" @click="shortcutsOpen = !shortcutsOpen"></button>
           <div class="wtitle">有什么可以帮你</div>
+          <WelcomeResources v-if="S.agent && !S.agent.saved && !S.detached" v-show="!shortcutsOpen" />
           <div v-if="shortcutsOpen" id="welcome-shortcuts" class="tips">
             <section v-for="group in shortcutGroups" :key="group.title" class="tip-group">
               <h3>{{ group.title }}</h3>
@@ -399,8 +422,13 @@ const shortcutGroups = computed(() => [
 
     <ChatOutline v-if="!S.branchesOpen" :scroller="scroller" :ensure-visible="ensureMessageKey" :style="{ '--sb': sbw + 'px' }" @jump="onOutlineJump" />
 
+    <!-- 输入区背后的淡出遮罩：只铺在对话区内部（不溢出到侧栏），也让出右侧滚动条 -->
+    <div class="dock-fade" :style="{ height: dockH ? dockH + 36 + 'px' : null, right: sbw / 2 + 'px' }" />
+
     <div ref="dockEl" class="dock" :style="{ '--sb': sbw + 'px' }">
-      <button v-show="away" class="tobottom" title="回到底部" @click="jumpBottom"><Icon name="down" :size="18" /></button>
+      <Transition name="tb">
+        <button v-show="away" class="tobottom" title="回到底部" @click="jumpBottom"><Icon name="down" :size="16" /></button>
+      </Transition>
       <div v-for="[k, w] in widgetsAbove" :key="k" class="widget">
         <div v-for="(l, i) in w.lines" :key="i">{{ l }}</div>
       </div>
@@ -423,31 +451,44 @@ const shortcutGroups = computed(() => [
 /* 对话铺满整个区域，输入区悬在它上面：对话能从输入框底下滚过去 */
 .scroll { position: absolute; inset: 0; overflow-y: auto; outline: none; scrollbar-gutter: stable both-edges; }
 .inner { padding: var(--sp5) var(--gut) var(--sp4); max-width: calc(var(--chat-w) + 2 * var(--gut)); margin: 0 auto; }
-/* 切换会话时正文的渐出 / 渐入动画：只动 opacity 和轻微纵向位移，不影响滚动高度 */
+/* 滚动定位前后只改变透明度，保持正文和滚动范围不动。 */
 .inner.fade-out { opacity: 0; transition: opacity 0.11s ease-out; }
-.inner.fade-entering { opacity: 0; transform: translateY(4px); transition: none; }
-.inner.fade-in { opacity: 1; transform: none; transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.inner.fade-entering { opacity: 0; transition: none; }
+.inner.fade-in { opacity: 1; transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
 .scroll.welcoming { display: flex; flex-direction: column; }
 .welcoming .inner { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
 .welcome { flex: 1; text-align: center; padding: 32px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
-.welcome .big { border: 0; padding: 0; cursor: pointer; width: 64px; height: 64px; border-radius: var(--r-xl); background: var(--accent); color: #fff; font-size: 34px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px var(--accent-soft); margin-bottom: 10px; position: relative; overflow: hidden; transition: transform 0.15s ease; }
-.wtitle { font-size: calc(var(--fs) + 6px); font-weight: 600; }
-.welcome .big:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-/* 首次见面时 π 的待机动画：轻轻浮动 + 呼吸光圈示意“这里能点”，π 每几秒歪一下头、一道高光扫过，像在跟你打招呼。
-   点开过快捷键后 localStorage 记下来，之后一直是静态图标，不再打扰老用户。 */
-.welcome .big.idle { animation: pi-bob 3.2s ease-in-out infinite, pi-glow 3.2s ease-in-out infinite; }
-.welcome .big.idle:hover { animation-play-state: paused, running; } /* 悬停时停住浮动让它定住好点，光圈继续呼吸 */
-.welcome .big.idle svg { animation: pi-tilt 3.6s ease-in-out infinite; }
-.welcome .big.idle::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -70%; width: 45%; background: linear-gradient(105deg, transparent, color-mix(in srgb, #fff 40%, transparent), transparent); transform: skewX(-18deg); animation: pi-shine 3.6s ease-in-out infinite; }
-@keyframes pi-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-@keyframes pi-glow { 0%, 100% { box-shadow: 0 8px 24px var(--accent-soft); } 50% { box-shadow: 0 8px 24px var(--accent-soft), 0 0 0 9px color-mix(in srgb, var(--accent) 14%, transparent); } }
-@keyframes pi-tilt { 0%, 58%, 94%, 100% { transform: rotate(0); } 66% { transform: rotate(-10deg); } 76% { transform: rotate(9deg); } 86% { transform: rotate(-4deg); } }
+.welcome .big {
+  border: 0; padding: 0; cursor: pointer;
+  width: 64px; height: 64px; border-radius: 25%;
+  background: #fff;
+  --pi-shadow: 0 0 0 1px var(--line-2), 0 6px 16px rgb(0 0 0 / 10%), var(--shadow);
+  box-shadow: var(--pi-shadow);
+  margin-bottom: 10px; position: relative; overflow: hidden;
+  transition: transform 0.16s var(--ease-out);
+}
+.welcome .big::before {
+  content: ''; position: absolute; inset: 0;
+  background: var(--pi-image, url('/pi.svg')) center / contain no-repeat;
+}
+@media (resolution < 2dppx) {
+  .welcome .big::before { filter: blur(0.48px); }
+}
+.wtitle { font-size: calc(var(--fs) + 6px); font-weight: 600; color: var(--text); }
+.welcome .big:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 4px; }
+/* 首次见面时 π 的待机动画：克制的微幅浮动与柔和单色光晕 */
+.welcome .big.idle { animation: pi-bob 3.2s ease-in-out infinite, pi-glow 3.2s ease-in-out infinite, pi-tilt 3.6s ease-in-out infinite; }
+.welcome .big.idle:hover { animation-play-state: paused, running, running; }
+.welcome .big.idle::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -70%; width: 45%; background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--primary-fg) 28%, transparent), transparent); transform: skewX(-18deg); animation: pi-shine 3.6s ease-in-out infinite; }
+@keyframes pi-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes pi-glow { 0%, 100% { box-shadow: var(--pi-shadow); } 50% { box-shadow: var(--pi-shadow), 0 0 0 8px var(--hover); } }
+@keyframes pi-tilt { 0%, 58%, 94%, 100% { rotate: 0deg; } 66% { rotate: -10deg; } 76% { rotate: 9deg; } 86% { rotate: -4deg; } }
 @keyframes pi-shine { 0%, 52%, 100% { left: -70%; } 74% { left: 130%; } }
-.welcome .big:not(.idle):hover { transform: scale(1.05); }
-.welcome .big:active { animation: none; transform: scale(0.94); } /* 按下的瞬间结束动画（首次点击也是），给个回弹手感 */
+.welcome .big:not(.idle):hover { transform: scale(1.04); }
+.welcome .big:active { animation: none; transform: scale(0.95); }
 @media (prefers-reduced-motion: reduce) {
-  .welcome .big.idle, .welcome .big.idle svg, .welcome .big.idle::after { animation: none; }
-  .inner.fade-out, .inner.fade-entering, .inner.fade-in { opacity: 1; transform: none; transition: none; }
+  .welcome .big.idle, .welcome .big.idle::after { animation: none; }
+  .inner.fade-out, .inner.fade-entering, .inner.fade-in { opacity: 1; transition: none; }
 }
 .tips { width: 100%; max-width: 780px; margin-top: 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; font-size: var(--fs-sm); color: var(--text-2); text-align: left; }
 .tip-group { min-width: 0; }
@@ -474,19 +515,69 @@ kbd { font-family: var(--font-code); font-size: var(--fs-xs); color: var(--text-
 .load-older-btn:hover { color: var(--text); border-color: var(--text-3); }
 .mw.tight { margin-top: calc(var(--sp2) - var(--sp5)); }
 /* 从右侧大纲跳过来的那个问题：气泡外面闪一圈强调色 */
-.mw.flash :deep(.me-bubble) { animation: q-flash 1.6s ease-out; }
-@keyframes q-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent, 0 0 0 1px transparent; } }
-.tobottom { position: absolute; left: 50%; top: -52px; transform: translateX(-50%); width: 38px; height: 38px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 5; }
-.tobottom:hover { color: var(--accent-text); }
-/* --sb 是滚动条左右两边预留的总宽度（scrollbar-gutter: stable both-edges），输入框两边各让一半，和对话对齐。
-   输入框比对话内容左右各宽 14px（--gut 减掉的量），不那么挤在卡片边上。
-   整块悬浮在对话上面，只有砖头以外的地方（widget、队列、按钮、卡片）接鼠标事件 */
-.dock { position: absolute; left: 0; right: 0; bottom: 0; max-width: calc(var(--chat-w) + 2 * var(--gut) + var(--sb, 0px)); margin: 0 auto; padding: 0 calc(var(--gut) - 14px + var(--sb, 0px) / 2) calc(var(--sp4) + 8px); pointer-events: none; }
+.mw.flash :deep(.me-bubble) { animation: q-flash 1.4s ease-out; }
+@keyframes q-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--active), 0 0 0 1px var(--line-strong); } 100% { box-shadow: 0 0 0 3px transparent, 0 0 0 1px transparent; } }
+/* 回到底部：对齐 Codex 圆形悬浮小按钮 */
+.tobottom {
+  position: absolute;
+  left: 50%;
+  top: -46px;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--elev);
+  color: var(--icon);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.14s var(--ease-out);
+}
+.tobottom:hover { background: var(--panel); color: var(--text); }
+.tb-enter-active, .tb-leave-active { transition: opacity 0.16s ease, transform 0.16s var(--ease-out); }
+.tb-enter-from, .tb-leave-to { opacity: 0; transform: translate(-50%, 6px) scale(0.92); }
+/* 输入区底部柔和渐变遮罩：消息滚动到底部时自然淡入输入框下方 */
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: calc(var(--chat-w) + 2 * var(--gut) + var(--sb, 0px));
+  margin: 0 auto;
+  padding: 0 calc(var(--gut) - 14px + var(--sb, 0px) / 2) calc(var(--sp4) + 6px);
+  pointer-events: none;
+}
+/* 缓动曲线式多段渐变：避免线性渐变在起止处的“折痕”，过渡更自然 */
+.dock-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 140px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--chat-bg) 0,
+    var(--chat-bg) 42%,
+    color-mix(in srgb, var(--chat-bg) 94%, transparent) 52%,
+    color-mix(in srgb, var(--chat-bg) 82%, transparent) 62%,
+    color-mix(in srgb, var(--chat-bg) 64%, transparent) 72%,
+    color-mix(in srgb, var(--chat-bg) 42%, transparent) 81%,
+    color-mix(in srgb, var(--chat-bg) 22%, transparent) 89%,
+    color-mix(in srgb, var(--chat-bg) 7%, transparent) 95%,
+    transparent 100%
+  );
+}
+.dock > * { position: relative; z-index: 1; }
 .dock > .widget, .dock > .queue, .dock > .tobottom { pointer-events: auto; }
-.widget { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; margin-bottom: 8px; white-space: pre-wrap; font-size: var(--fs-sm); font-family: var(--font-code); }
+.widget { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; margin-bottom: 8px; white-space: pre-wrap; font-size: var(--fs-sm); font-family: var(--font-code); }
 .queue { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.qitem { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); background: var(--panel); border: 1px dashed var(--line); border-radius: var(--r-sm); padding: 5px 10px; color: var(--text-2); }
-.tag { background: var(--accent-soft); color: var(--accent-text); padding: 0 8px; border-radius: var(--r-pill); flex: none; font-size: var(--fs-xs); line-height: 20px; }
+.qitem { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); background: var(--panel); border: 1px dashed var(--line); border-radius: var(--r-md); padding: 6px 10px; color: var(--text-2); }
+.tag { background: var(--active-pill); color: var(--text-2); padding: 0 8px; border-radius: var(--r-pill); flex: none; font-size: var(--fs-xs); line-height: 20px; font-weight: 500; }
 
 /* 和桌面规则放在同一个 scoped 样式块，避免移动端变量被更高优先级的桌面规则覆盖。 */
 @media (max-width: 768px) {

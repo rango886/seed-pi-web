@@ -49,6 +49,21 @@ test('three views default to unarchived, migrate old preferences, and persist in
   }
 });
 
+test('sidebar group visibility defaults on, persists per view, and the recent label only shows beside a visible starred group', async () => {
+  const storage = storageOf();
+  const { readSessionView: read, saveSessionView: save } = preferences;
+  assert.equal(read(storage, 'all').showStarred, true);
+  assert.equal(read(storage, 'all').showRecent, true);
+  save(storage, 'all', { ...read(storage, 'all'), showStarred: false });
+  assert.equal(read(storage, 'all').showStarred, false);
+  assert.equal(read(storage, 'dir').showStarred, true);
+  const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
+  assert.match(source, /if \(cur\.value\.star === 'starred' \|\| cur\.value\.showStarred === false\) return \[\];/);
+  assert.match(source, /v-if="cur\.showRecent !== false" class="section-block sessions-block"/);
+  assert.match(source, /v-if="byDir && groups\.length && starredSessions\.length" class="sec-label">项目/);
+  assert.match(source, /v-else-if="starredSessions\.length && groups\.length && !groups\[0\]\.name" class="sec-label">最近/);
+});
+
 test('archive filtering treats legacy/unsaved sessions as active; count and time have independent separators', () => {
   const { matchesArchive, matchesStar, sessionInfo } = preferences;
   const list = [{ file: 'old' }, { file: 'archived', archived: true }, { file: 'new', unsaved: true }];
@@ -187,10 +202,10 @@ test('star filter intersects archive filter, explains hidden archived stars, and
   s.saveUI({ archive: 'all' });
   assert.deepEqual([...files()], ['b']);
   s.sessionMenu({ clientX: 0, clientY: 0 }, S.sessions[0]);
-  menu.find((it) => it.label === '加星标').run();
+  menu.find((it) => it.label === '收藏对话').run();
   assert.deepEqual(actions[0], [S.sessions[0], true]);
   s.sessionMenu({ clientX: 0, clientY: 0 }, S.sessions[1]);
-  assert.ok(menu.some((it) => it.label === '取消星标'));
+  assert.ok(menu.some((it) => it.label === '取消收藏'));
 });
 
 test('sidebar compensates for actual scrollbar width, including overlay scrollbars', async (t) => {
@@ -210,7 +225,7 @@ test('sidebar compensates for actual scrollbar width, including overlay scrollba
   const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
   assert.match(source, /scrollbar-gutter: stable/);
   assert.match(source, /calc\(var\(--side-gutter\) - var\(--list-scrollbar-width, 0px\)\)/);
-  assert.match(source, /ref="listElement" class="list"/);
+  assert.match(source, /ref="listElement"\s+class="list"/);
 });
 
 test('sidebar scrolling reveals the thumb and resets its idle timeout without changing its gutter', async (t) => {
@@ -242,7 +257,7 @@ test('sidebar scrolling reveals the thumb and resets its idle timeout without ch
 
 test('sidebar hides only the thumb at rest and shows it for hover, scrolling and keyboard focus', async () => {
   const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
-  assert.match(source, /\.list \{ --list-scroll-thumb: transparent/);
+  assert.match(source, /\.list \{\s*--list-scroll-thumb: transparent/);
   assert.match(source, /\.list:is\(:hover, \.scrolling, :focus-visible, :has\(:focus-visible\)\)/);
   assert.match(source, /\.list::-webkit-scrollbar-thumb \{ background-color: var\(--list-scroll-thumb\)/);
   assert.match(source, /@supports not selector\(::-webkit-scrollbar\)/);
@@ -255,78 +270,92 @@ test('sidebar hides only the thumb at rest and shows it for hover, scrolling and
   assert.match(source, /forced-colors: active/);
 });
 
-test('sidebar header gives the pi logo and wordmark generous spacing while using a font-independent centered pi mark', async () => {
+test('sidebar header places text-only Pi logo on left with filter, search and collapse controls on right, clean starred rows and hover tooltip', async () => {
   const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
-  const icons = await fs.readFile(new URL('../web/src/components/Icon.vue', import.meta.url), 'utf8');
-  const brand = source.match(/\.brand \{([^}]+)\}/)[1];
-  const brandLogo = source.match(/\.brand-logo \{([^}]+)\}/)[1];
-  const logo = source.match(/\.logo \{([^}]+)\}/)[1];
-  const name = source.match(/\.name \{([^}]+)\}/)[1];
-  const toggle = source.match(/\.brand > \.ib \{([^}]+)\}/)[1];
-  assert.match(brand, /padding: 18px var\(--side-gutter\) 18px calc\(var\(--side-gutter\) \+ 6px\);/);
-  assert.match(brandLogo, /display: inline-flex; align-items: center; gap: 10px;/);
-  assert.match(source, /\.search \{[^}]*margin: 0 var\(--side-gutter\) 8px/);
-  assert.match(logo, /width: 32px; height: 32px;/);
-  assert.match(toggle, /width: 28px; height: 28px; padding: 0;/);
-  assert.match(logo, /align-items: center; justify-content: center; flex: none/);
-  assert.doesNotMatch(logo, /font-/);
-  assert.match(name, /font-weight: 700;/);
-  assert.match(source, /<div class="brand-logo">\s*<span class="logo" aria-hidden="true"><Icon name="pi" :size="18" \/><\/span>\s*<span class="name">pi<\/span>\s*<\/div>/);
-  assert.match(icons, /pi: 'M4 6h16M8 6 7 18M16 6v9c0 2 1 3 3 3h1'/);
+  const icons = await fs.readFile(new URL('../web/src/icons.js', import.meta.url), 'utf8');
+  assert.match(source, /<div class="brand-logo">\s*<span class="name">Pi<\/span>\s*<\/div>/);
+  assert.match(source, /<SessionDisplayMenu :mode="S\.sessionMode" :settings="cur" @mode-change="setSessionMode" @sort-change="saveSorting" @change="saveUI" \/>/);
+  assert.match(source, /<button type="button" class="ib search-btn"[^>]*@click="openSearch">/);
+  assert.match(source, /class="nav-actions"/);
+  assert.match(source, /v-if="starredSessions\.length"/);
+  assert.doesNotMatch(source, /class="star-mark"/, 'starred rows omit leading star icon');
+  assert.doesNotMatch(source, /\.sess\.starred/, 'starred rows keep normal weight without bolding');
+  assert.match(source, /@keyframes sess-marquee/);
+  assert.match(source, /<SessionTooltip :tip="hoverTip" \/>/);
+  assert.match(icons, /filter: ListFilter,/);
 });
 
-test('display dropdown hides directory-only options, emits patches, stays open and supports keyboard dismissal', async (t) => {
+test('unified filter dropdown combines sorting and display options, hides directory-only items in dir mode, and supports keyboard', async (t) => {
   const props = vue.reactive({ mode: 'all', settings: preferences.readSessionView(storageOf(), 'all') });
   const document = { activeElement: null };
   const { state: s, events } = await setup(t, 'SessionDisplayMenu.vue', { props, document });
-  assert.equal(s.sections.value.length, 6);
+  assert.equal(s.sections.value.length, 9);
   const scope = s.sections.value[0];
   assert.equal(scope.label, '会话范围');
+  const groupsSec = s.sections.value[1];
+  assert.equal(groupsSec.label, '显示分组');
+  assert.deepEqual([...groupsSec.options.map((option) => option.key)], ['showStarred', 'showRecent']);
+  assert.equal(s.checked(groupsSec, groupsSec.options[0]), true);
+  s.choose(groupsSec, groupsSec.options[0]);
+  const groupEv = events.pop();
+  assert.equal(groupEv[0], 'change');
+  assert.equal(groupEv[1].showStarred, false);
   assert.deepEqual([...scope.options.map((option) => option.value)], ['all', 'dir', 'fav']);
   assert.equal(s.checked(scope, scope.options[0]), true);
   assert.equal(s.checked(scope, scope.options[1]), false);
+
+  const sortSec = s.sections.value.find((sec) => sec.key === 'sort');
+  const folderSortSec = s.sections.value.find((sec) => sec.key === 'folderSort');
+  assert.ok(sortSec && folderSortSec);
+  s.choose(sortSec, sortSec.options[1]);
+  const sortEv = events.pop();
+  assert.equal(sortEv[0], 'sort-change');
+  assert.equal(sortEv[1].sort, 'time-asc');
+  s.choose(folderSortSec, folderSortSec.options[4]);
+  const folderEv = events.pop();
+  assert.equal(folderEv[0], 'sort-change');
+  assert.equal(folderEv[1].folderSort, 'custom');
+
   const allInfo = s.sections.value.find((section) => section.label === '会话信息');
   const pathOption = allInfo.options.find((option) => option.key === 'showPath');
   assert.ok(pathOption);
   assert.equal(s.checked(allInfo, pathOption), true);
   s.choose(allInfo, pathOption);
   assert.equal(events.pop()[1].showPath, false);
+
   props.mode = 'dir';
   await vue.nextTick();
-  assert.deepEqual([...s.sections.value.map((section) => section.label)], ['会话范围', '归档筛选', '星标筛选', '会话信息']);
+  assert.deepEqual([...s.sections.value.map((section) => section.label)], ['会话范围', '显示分组', '会话排序', '归档筛选', '收藏筛选', '会话信息']);
   assert.ok(!s.sections.value.at(-1).options.some((option) => option.key === 'showPath'));
+
   const buttons = Array.from({ length: 5 }, () => ({ focus() { document.activeElement = this; } }));
-  const trigger = { getBoundingClientRect: () => ({ right: 990, top: 100, bottom: 126 }), focus() { document.activeElement = trigger; }, contains: () => false };
+  const trigger = { getBoundingClientRect: () => ({ left: 200, right: 228, top: 16, bottom: 44 }), focus() { document.activeElement = trigger; }, contains: () => false };
   s.trigger.value = trigger;
-  s.panel.value = { offsetWidth: 216, offsetHeight: 220, querySelectorAll: () => buttons, querySelector: () => buttons[0], contains: (el) => buttons.includes(el) };
+  s.panel.value = { offsetWidth: 248, offsetHeight: 320, querySelectorAll: () => buttons, querySelector: () => buttons[0], contains: (el) => buttons.includes(el) };
   await s.open();
   assert.equal(s.opened.value, true);
-  assert.equal(s.position.value.right, '10px');
-  assert.equal(s.position.value.maxWidth, '982px');
-  assert.equal(s.position.value.left, undefined, 'anchor the right edge independently of the measured menu width');
+  assert.equal(s.position.value.left, '200px');
   assert.equal(document.activeElement, buttons[0]);
   s.keydown({ key: 'ArrowDown', preventDefault() {} });
   assert.equal(document.activeElement, buttons[1]);
   s.keydown({ key: 'End', preventDefault() {} });
   assert.equal(document.activeElement, buttons[4]);
+
   const archive = s.sections.value.find((section) => section.key === 'archive');
   s.choose(archive, archive.options[1]);
   assert.equal(events[0][0], 'change');
   assert.equal(events[0][1].archive, 'archived');
   assert.equal(s.opened.value, true, 'keep open for changing several settings');
-  const info = s.sections.value.find((section) => section.label === '会话信息');
-  s.choose(info, info.options[0]);
-  assert.equal(events[1][1].showCount, false);
-  props.settings.archive = 'archived';
+
   s.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(s.opened.value, false);
   assert.equal(document.activeElement, trigger);
+
   await s.open();
   props.mode = 'fav';
   await vue.nextTick();
   assert.equal(s.opened.value, false, 'switching mode dismisses the previous settings menu');
-  assert.equal(s.sections.value.length, 6);
-  assert.ok(s.sections.value.at(-1).options.some((option) => option.key === 'showPath'));
+  assert.equal(s.sections.value.length, 9);
   await s.open();
   const scopeAfterSwitch = s.sections.value[0];
   assert.equal(s.checked(scopeAfterSwitch, scopeAfterSwitch.options[2]), true);
@@ -335,22 +364,11 @@ test('display dropdown hides directory-only options, emits patches, stays open a
   assert.equal(modeEvent[0], 'mode-change');
   assert.equal(modeEvent[1], 'all');
   assert.equal(s.opened.value, false);
-  assert.equal(document.activeElement, trigger, 'scope selection returns focus to the trigger');
+  assert.equal(document.activeElement, trigger);
+
   await s.open();
   s.outside({ target: {} });
   assert.equal(s.opened.value, false);
-  trigger.getBoundingClientRect = () => ({ right: 208.5, top: 100, bottom: 126 });
-  await s.open();
-  assert.equal(s.position.value.right, '791.5px');
-  assert.equal(s.position.value.maxWidth, '200.5px', 'a narrow sidebar shrinks the menu instead of shifting its right edge');
-  const source = await fs.readFile(new URL('../web/src/components/SessionDisplayMenu.vue', import.meta.url), 'utf8');
-  const triggerTemplate = parse(source).descriptor.template.content.split('<Teleport')[0];
-  assert.doesNotMatch(triggerTemplate, /<Icon/, 'display trigger is text only');
-  assert.match(triggerTemplate, /sorting \? '排序' : '显示'/);
-  assert.match(triggerTemplate, /:aria-label="menuLabel"/);
-  const sidebar = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
-  assert.match(sidebar, /<SessionDisplayMenu sorting[^>]*@change="saveSorting"/);
-  assert.doesNotMatch(sidebar, /toggleSort|sortLabel/);
 });
 
 test('sort preferences persist independently and reject malformed folder orders', () => {
@@ -396,24 +414,38 @@ test('session and folder sort directions are independent; custom order handles n
   assert.deepEqual(move(['C:\\Repo\\B', 'C:\\Repo\\A'], ['c:/repo/b', 'c:/repo/a'], 'c:/repo/a', 'c:/repo/b'), ['c:/repo/a', 'c:/repo/b']);
 });
 
-test('sort dropdown separates session and folder settings and hides folder options in current directory', async (t) => {
-  const props = vue.reactive({ sorting: true, mode: 'all', settings: preferences.readSessionView(storageOf(), 'all') });
-  const { state: s, events } = await setup(t, 'SessionDisplayMenu.vue', { props });
-  assert.equal(s.menuLabel.value, '会话和文件夹排序');
-  assert.deepEqual([...s.sections.value.map((section) => section.key)], ['sort', 'folderSort']);
-  assert.equal(s.sections.value[0].options.length, 4);
-  assert.equal(s.sections.value[1].options.length, 5);
-  s.opened.value = true;
-  assert.deepEqual([...s.sections.value[1].options.map((option) => option.label)], ['时间正序', '时间倒序', '名称正序', '名称倒序', '自定义排序']);
-  s.choose(s.sections.value[0], s.sections.value[0].options[0]);
-  assert.equal(events.pop()[1].sort, 'time-asc');
-  s.choose(s.sections.value[1], s.sections.value[1].options[4]);
-  assert.equal(events.pop()[1].folderSort, 'custom');
-  assert.equal(s.opened.value, true);
-  props.mode = 'dir';
-  await vue.nextTick();
-  assert.equal(s.opened.value, false);
-  assert.deepEqual([...s.sections.value.map((section) => section.key)], ['sort']);
+test('session search modal filters across scopes and includes quick actions', async (t) => {
+  const now = new Date().toISOString();
+  const S = vue.reactive({
+    cwd: '/repo',
+    agents: [],
+    sessions: [
+      { file: '/s/1', title: 'Alpha Chat', cwd: '/repo', modified: now, starred: true },
+      { file: '/s/2', title: 'Beta Chat', cwd: '/other', modified: now },
+      { file: '/s/3', title: 'Old Chat', cwd: '/repo', modified: now, archived: true },
+    ],
+  });
+  const opened = [];
+  const view = vue.reactive({ searchOpen: true, settingsOpen: false });
+  const { state: s } = await setup(t, 'SessionSearchModal.vue', { imports: {
+    '../store.js': { S, openSession: (f) => opened.push(f), newSession() {}, newTempSession() {}, openDirPicker() {} },
+    '../settings.js': { UI: { tempShow: true }, view, closeDrawer() {} },
+    '../api.js': { http: { get: async () => S.sessions } },
+    '../util.js': { normPath: (p) => (p || '').toLowerCase() },
+  } });
+  assert.ok(s.sections.value.some((sec) => sec.title === '快捷操作'));
+  assert.ok(s.sections.value.some((sec) => sec.title === '收藏'));
+  assert.ok(s.sections.value.some((sec) => sec.title === '对话'));
+  s.scope.value = 'dir';
+  assert.deepEqual([...s.flat.value.map((it) => it.session.file)], ['/s/1']);
+  s.scope.value = 'archived';
+  assert.deepEqual([...s.flat.value.map((it) => it.session.file)], ['/s/3']);
+  s.scope.value = 'all';
+  s.query.value = 'beta';
+  assert.deepEqual([...s.flat.value.map((it) => it.session.file)], ['/s/2']);
+  s.runItem(s.flat.value[0]);
+  assert.deepEqual(opened, ['/s/2']);
+  assert.equal(view.searchOpen, false);
 });
 
 test('sidebar drags folders above and below targets, persists custom order and supports keyboard moves', async (t) => {

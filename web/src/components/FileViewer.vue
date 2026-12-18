@@ -240,9 +240,9 @@ watch(
 
 <style scoped>
 .viewer { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-.bar { flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); min-height: 46px; color: var(--text-2); }
+.bar { flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line-2); font-size: var(--fs-sm); min-height: 44px; color: var(--text-2); }
 .chk { gap: 6px; cursor: pointer; }
-.chk input { margin: 0; accent-color: var(--accent); }
+.chk input { margin: 0; accent-color: var(--primary-bg); }
 .content { flex: 1; overflow: auto; background: var(--panel); }
 .content.html-preview { overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .html-frame-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }

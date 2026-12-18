@@ -18,6 +18,9 @@ export function readSessionView(storage, mode) {
     showCount: data.showCount !== false,
     showTime: data.showTime !== false,
     showPath: data.showPath !== false,
+    // 侧栏分组显隐：收藏分组、最近（按目录布局时为“项目”）分组
+    showStarred: data.showStarred !== false,
+    showRecent: data.showRecent !== false,
     collapsed: Array.isArray(collapsed) ? collapsed.filter((p) => typeof p === 'string') : [],
   };
 }

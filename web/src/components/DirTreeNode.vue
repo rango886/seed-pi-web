@@ -94,7 +94,7 @@ onMounted(scrollToMe);
     ref="el"
     class="node"
     :class="{ active: same(selected, entry.path) }"
-    :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
+    :style="{ paddingLeft: depth * 18 + 10 + 'px' }"
     :title="entry.path"
     @click.stop="click"
     @dblclick.stop="emit('open', entry.path)"
@@ -104,11 +104,11 @@ onMounted(scrollToMe);
       <span v-if="loading" class="spin" />
       <Icon v-else name="chevron" :size="14" />
     </span>
-    <Icon name="folder" :size="16" />
+    <Icon name="folder" :size="16" class="ficon" />
     <span class="ellipsis grow">{{ entry.name }}</span>
   </div>
   <template v-if="open">
-    <div v-if="error" class="err tiny" :style="{ paddingLeft: depth * 14 + 26 + 'px' }">{{ error }}</div>
+    <div v-if="error" class="err tiny" :style="{ paddingLeft: depth * 18 + 32 + 'px' }">{{ error }}</div>
     <DirTreeNode
       v-for="c in children || []"
       :key="c.path"
@@ -126,10 +126,24 @@ onMounted(scrollToMe);
 </template>
 
 <style scoped>
-.node { display: flex; align-items: center; gap: 6px; height: 28px; border-radius: var(--r-sm); cursor: pointer; padding-right: 8px; font-size: var(--fs-sm); white-space: nowrap; }
-.node:hover { background: var(--hover); }
-.node.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.arrow { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); transition: transform 0.15s; }
+.node {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin-bottom: 1px;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  padding-right: 10px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  color: var(--text-2);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.ficon { color: var(--icon); }
+.node:hover { background: var(--hover); color: var(--text); }
+.node.active { background: var(--active-pill); color: var(--text); font-weight: 500; }
+.arrow { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); transition: transform 0.15s var(--ease-out); }
 .arrow.open { transform: rotate(90deg); }
 .arrow .spin { width: 10px; height: 10px; border-width: 1.6px; }
 .tiny { font-size: var(--fs-xs); padding: 2px 0; }

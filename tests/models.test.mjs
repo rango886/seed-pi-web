@@ -24,7 +24,12 @@ test('local pi catalog includes OAuth and custom models, computes levels, and re
   } } });
   await put('models.json', config('first', true));
   await put('settings.json', { defaultProvider: 'seed-test', defaultModel: 'first', defaultThinkingLevel: 'high' });
+  await fs.mkdir(path.join(root, 'extensions'));
+  const marker = path.join(root, 'extension-ran');
+  await fs.writeFile(path.join(root, 'extensions/test.ts'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(marker)}, 'ran')`);
   const first = await readModelCatalog(root);
+  await assert.rejects(fs.access(marker), { code: 'ENOENT' });
+  await assert.rejects(fs.access(path.join(root, 'sessions')), { code: 'ENOENT' });
   assert.ok(first.models.some((m) => m.provider === 'anthropic'), 'OAuth models do not require an API key in models.json');
   assert.deepEqual(first.models.find((m) => m.provider === 'seed-test').thinkingLevels, ['off', 'low', 'medium', 'high', 'max']);
   assert.equal(first.defaults.model.id, 'first');

@@ -285,7 +285,7 @@ test('rapid session switching ignores stale responses so the latest selection al
   const apiModule = synthetic({ connect: noop, fire: noop, upload: noop, ...api });
   const settings = synthetic({ UI: {}, view: vue.reactive({}) });
   const util = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'), { context });
-  await util.link(async (name) => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name)));
+  await util.link(async (name) => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name)));
   const store = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/store.js', import.meta.url), 'utf8'), { context });
   await store.link(async (name) => name === './util.js' ? util : name === './api.js' ? apiModule : name === './settings.js' ? settings : synthetic(vue));
   await store.evaluate();
@@ -313,6 +313,9 @@ test('ChatView runs fade-out and fade-in transitions on session switches without
   const source = await fs.readFile(new URL('../web/src/components/ChatView.vue', import.meta.url), 'utf8');
   const descriptor = parse(source).descriptor;
   const code = compileScript(descriptor, { id: 'test-fade' }).content;
+  for (const rule of source.match(/\.inner\.fade-[^{]+\{[^}]*\}/g)) {
+    assert.doesNotMatch(rule, /transform|translate|margin|padding/, 'session fades must not move the text or change scroll height');
+  }
   const mounted = [], unmounted = [], frames = [], timers = [];
   const noop = () => {};
   let deferred = 0;

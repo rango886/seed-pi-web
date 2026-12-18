@@ -150,7 +150,7 @@ test('directory delete removes every session in the folder, skips busy ones, con
   assert.deepEqual(h.S.sessions.map((s) => s.file), [busy.file, other.file]);
 });
 
-test('Pi Markdown links are not underlined normally or on hover', async () => {
-  const css = await fs.readFile(new URL('../web/src/pi.css', import.meta.url), 'utf8');
-  assert.match(css, /:root\[data-md='pi'\] \.md a,\s*:root\[data-md='pi'\] \.md a:hover \{[^}]*text-decoration: none;/);
+test('GitHub Markdown links stay monochrome neutral', async () => {
+  const css = await fs.readFile(new URL('../web/src/github.css', import.meta.url), 'utf8');
+  assert.match(css, /\.md a \{ color: var\(--text\);/);
 });

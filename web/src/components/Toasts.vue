@@ -22,17 +22,51 @@ function dismiss(id) {
 </template>
 
 <style scoped>
-/* 顶栏下方的右上角通知区；空白区域不挡点击，窄屏和安全区内也不会溢出。
-   显式隐藏横向溢出，避免 translateX 入场 / 退场时短暂出现底部横向滚动条。 */
-.toasts { position: fixed; top: calc(56px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); width: min(380px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); max-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: var(--sp2); padding: 4px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; z-index: 60; pointer-events: none; }
-.toast { --notice-color: var(--accent-text); display: flex; align-items: flex-start; gap: 10px; flex: none; background: var(--elev); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; box-shadow: var(--shadow); cursor: pointer; font-family: var(--font); font-size: var(--fs-sm); line-height: 1.6; pointer-events: auto; }
+/* 顶栏下方的右上角通知区；外容器预留充足透明边距防止投影被 overflow 裁切 */
+.toasts {
+  position: fixed;
+  top: calc(44px + env(safe-area-inset-top, 0px));
+  right: calc(0px + env(safe-area-inset-right, 0px));
+  width: min(412px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp2);
+  padding: 12px 16px 24px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 60;
+  pointer-events: none;
+}
+.toast {
+  --notice-color: var(--icon);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: none;
+  background: var(--elev);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 12px 14px;
+  box-shadow: 0 6px 20px rgba(28, 24, 18, 0.08), 0 1px 4px rgba(28, 24, 18, 0.04);
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  pointer-events: auto;
+}
+:global([data-theme='dark']) .toast {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
 .toast-icon { color: var(--notice-color); margin-top: 2px; }
 .toast-content { flex: 1; min-width: 0; }
 .toast-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.toast-action { display: inline-block; margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--accent-text); font: inherit; cursor: pointer; text-decoration: none; }
-.toast-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; margin: -2px -2px 0 0; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); cursor: pointer; }
+.toast-action { display: inline-block; margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.toast-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; margin: -2px -2px 0 0; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--icon); cursor: pointer; }
 .toast-close:hover { background: var(--hover); color: var(--text); }
-.toast-close:focus-visible, .toast-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toast-close:focus-visible, .toast-action:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
 .toast.error { --notice-color: var(--err); }
 .toast.warning { --notice-color: var(--warn); }
 .toast.success { --notice-color: var(--ok); }

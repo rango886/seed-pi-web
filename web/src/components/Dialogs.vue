@@ -98,15 +98,14 @@ function onKey(e) {
 
 <style scoped>
 .modal:focus { outline: none; }
-.pre { white-space: pre-wrap; line-height: var(--lh); color: var(--text-2); }
-.list { border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; max-height: 50vh; overflow: auto; outline: none; }
+.pre { white-space: pre-wrap; line-height: var(--lh); color: var(--text-2); font-size: var(--fs-sm); }
+.list { border: 1px solid var(--line-2); border-radius: var(--r-lg); padding: 6px; max-height: 50vh; overflow: auto; outline: none; background: var(--panel-2); }
 .input { width: 100%; }
-.editor { height: 40vh; min-width: 560px; padding: 10px 12px; resize: vertical; font-family: var(--font-code); line-height: 1.6; }
-.info { border-collapse: collapse; }
-.info td { padding: 7px 16px 7px 0; vertical-align: top; word-break: break-all; border-bottom: 1px solid var(--line-2); }
+.editor { height: 40vh; min-width: min(560px, 84vw); padding: 12px 14px; resize: vertical; font-family: var(--font-code); line-height: 1.6; }
+.info { border-collapse: collapse; font-size: var(--fs-sm); }
+.info td { padding: 8px 16px 8px 0; vertical-align: top; word-break: break-all; border-bottom: 1px solid var(--line-2); }
 .info tr:last-child td { border-bottom: 0; }
 .info td:first-child { white-space: nowrap; }
 .small { font-size: var(--fs-xs); }
-.badge { font-size: var(--fs-xs); font-weight: normal; color: var(--text-3); background: var(--hover); padding: 1px 8px; border-radius: var(--r-pill); }
-.editor { min-width: min(560px, 84vw); }
+.badge { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); background: var(--hover); padding: 2px 9px; border-radius: var(--r-pill); }
 </style>

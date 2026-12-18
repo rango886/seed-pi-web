@@ -15,7 +15,7 @@ const CONVERSATION_EXTENSION = fileURLToPath(new URL('./extensions/conversation.
 
 const PI_BIN = process.env.SEED_PI_WEB_PI_BIN || 'pi';
 // 额外传给 pi 的参数，比如 SEED_PI_WEB_PI_ARGS="--provider anthropic" 或 JSON 数组
-const EXTRA_ARGS = (() => {
+export const EXTRA_ARGS = (() => {
   const v = process.env.SEED_PI_WEB_PI_ARGS || '';
   if (!v.trim()) return [];
   if (v.trim().startsWith('[')) return JSON.parse(v);

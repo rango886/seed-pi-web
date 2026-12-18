@@ -37,7 +37,7 @@ async function harness({ blocked = false } = {}) {
   const apiModule = synthetic({ connect: noop, fire: noop, upload: noop, ...api });
   const settings = synthetic({ UI: {}, view: vue.reactive({}) });
   const util = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'), { context });
-  await util.link(async name => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name)));
+  await util.link(async name => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name)));
   const mod = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/store.js', import.meta.url), 'utf8'), { context });
   await mod.link(async name => name === './util.js' ? util : name === './api.js' ? apiModule : name === './settings.js' ? settings : synthetic(vue));
   await mod.evaluate();

@@ -73,9 +73,9 @@ async function navigate(n) {
 }
 function nodeMenu(e, n) {
   openMenu(e.clientX, e.clientY, [
-    { label: '切换到这里', disabled: branchDisabled.value, run: () => navigate(n) },
-    { label: '命名', disabled: branchDisabled.value, run: () => labelBranch(n) },
-    { label: '跳转到消息', disabled: !canJump(n), run: () => jump(n) },
+    { label: '切换到这里', icon: 'branching', disabled: branchDisabled.value, run: () => navigate(n) },
+    { label: '命名', icon: 'edit', disabled: branchDisabled.value, run: () => labelBranch(n) },
+    { label: '跳转到消息', icon: 'down', disabled: !canJump(n), run: () => jump(n) },
   ]);
 }
 function toggle(id) {
@@ -99,29 +99,61 @@ watch(() => S.agent?.sessionFile, () => { preparedId.value = null; folded.value 
 
 <template>
   <FloatingPanel :open="S.branchesOpen" inline title="对话分支" icon="branching" @close="S.branchesOpen = false">
+    <template #badge>
+      <span v-if="nodes.length" class="cnt">{{ nodes.length }}</span>
+    </template>
+
+    <!-- 一体化无边框搜索栏，与 Codex 搜索弹窗一致 -->
     <div class="search">
-      <Icon name="search" :size="15" />
+      <Icon name="search" :size="15" class="sicon" />
       <input v-model="query" aria-label="搜索所有分支" placeholder="搜索问题或分支名称…" />
+      <button v-if="query" type="button" class="clear-btn" title="清除" @click="query = ''"><Icon name="close" :size="13" /></button>
     </div>
+
     <div v-if="canRestore" class="restore">
-      <span>此前：{{ historical.model.id }} / {{ historical.thinkingLevel }}</span>
-      <button class="btn sm" :disabled="branchDisabled" @click="restoreBranchSelection">恢复此分支设置</button>
+      <span class="ellipsis grow">此前：{{ historical.model.id }} / {{ historical.thinkingLevel }}</span>
+      <button class="btn sm flat restore-btn" :disabled="branchDisabled" @click="restoreBranchSelection">恢复此分支设置</button>
     </div>
+
     <div class="tree-list">
       <div v-if="!nodes.length" class="empty">{{ S.agentId && !S.conversation ? '暂时无法读取分支，请重新加载 pi' : '还没有对话分支' }}</div>
       <div v-else-if="!rows.length" class="empty">没有匹配的问题</div>
       <template v-for="row in rows" :key="row.chain ? `chain:${row.chain}` : row.n.id">
-        <button v-if="row.chain" class="chain" :style="{ paddingLeft: Math.min(row.depth, 10) * 28 + 6 + 'px' }" @click="expandChain(row.chain)"><span class="arrow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6" /></svg></span><span>展开后续 {{ row.count }} 轮</span></button>
-        <div v-else class="tree-row" :class="{ active: row.n.id === currentId }" :style="{ paddingLeft: Math.min(row.depth, 10) * 28 + 6 + 'px' }" :data-current="row.n.id === currentId" @contextmenu.prevent.stop="nodeMenu($event, row.n)">
-          <button v-if="row.kids" class="fold arrow" :class="{ open: !folded.has(row.n.id) }" :aria-expanded="!folded.has(row.n.id)" :aria-label="folded.has(row.n.id) ? '展开后续' : '折叠后续'" @click.stop="toggle(row.n.id)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6" /></svg></button>
-          <span v-else class="arrow" aria-hidden="true" />
+        <button
+          v-if="row.chain"
+          class="chain"
+          :style="{ paddingLeft: Math.min(row.depth, 10) * 20 + 10 + 'px' }"
+          @click="expandChain(row.chain)"
+        >
+          <span class="arrow"><Icon name="chevron" :size="12" /></span>
+          <span>展开后续 {{ row.count }} 轮</span>
+        </button>
+        <div
+          v-else
+          class="tree-row"
+          :class="{ active: row.n.id === currentId, nested: row.depth > 0 }"
+          :style="{ paddingLeft: Math.min(row.depth, 10) * 20 + 10 + 'px', '--depth': Math.min(row.depth, 10) }"
+          :data-current="row.n.id === currentId"
+          @contextmenu.prevent.stop="nodeMenu($event, row.n)"
+        >
+          <button
+            v-if="row.kids"
+            class="fold arrow"
+            :class="{ open: !folded.has(row.n.id) }"
+            :aria-expanded="!folded.has(row.n.id)"
+            :aria-label="folded.has(row.n.id) ? '展开后续' : '折叠后续'"
+            @click.stop="toggle(row.n.id)"
+          >
+            <Icon name="chevron" :size="12" />
+          </button>
+          <span v-else class="arrow dot-slot" aria-hidden="true"><i class="leaf-dot" /></span>
           <button class="node" :title="nodeTitle(row.n)" @click="jump(row.n)">
             <span class="node-text ellipsis">{{ row.n.text }}</span>
             <span v-if="row.n.label" class="node-label ellipsis" :title="row.n.label">· {{ row.n.label }}</span>
-            <small v-if="row.n.id === preparedId">待发送</small>
-            <small v-else-if="row.n.id === currentId">当前</small>
-            <small v-else-if="!row.kids">终点</small>
-            <small v-else-if="row.n.versions.length > 1">版本 {{ row.n.versions.indexOf(row.n.id) + 1 }}/{{ row.n.versions.length }}</small>
+            <small v-if="row.n.id === preparedId" class="status-pill">待发送</small>
+            <small v-else-if="row.n.id === currentId" class="status-pill on">当前</small>
+            <small v-else-if="!row.kids" class="status-pill">终点</small>
+            <small v-else-if="row.n.versions.length > 1" class="status-pill">版本 {{ row.n.versions.indexOf(row.n.id) + 1 }}/{{ row.n.versions.length }}</small>
           </button>
         </div>
       </template>
@@ -130,23 +162,103 @@ watch(() => S.agent?.sessionFile, () => { preparedId.value = null; folded.value 
 </template>
 
 <style scoped>
-.search { display: flex; align-items: center; gap: 6px; margin: 16px 14px; padding: 0 8px; height: 34px; flex: none; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--text-3); }
-.search:focus-within { border-color: var(--accent); }
+.cnt { font-size: 11px; background: var(--hover); padding: 0 7px; line-height: 18px; border-radius: var(--r-pill); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* 无边框嵌入式搜索栏 */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 14px;
+  flex: none;
+  border-bottom: 1px solid var(--line-2);
+  color: var(--icon);
+}
+.sicon { flex: none; color: var(--text-3); }
 .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: var(--fs-sm); }
-.restore { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 8px; font-size: var(--fs-xs); color: var(--text-3); }
-.tree-list { flex: 1; min-height: 80px; overflow: auto; padding: 0 8px 12px; }
-.tree-row { display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); white-space: nowrap; }
-.tree-row:hover { background: var(--hover); }
-.tree-row.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.search input::placeholder { color: var(--text-3); }
+.clear-btn { width: 22px; height: 22px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.clear-btn:hover { background: var(--hover); color: var(--text); }
+
+.restore {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line-2);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  flex: none;
+}
+.restore-btn { height: 24px; padding: 0 10px; border-radius: var(--r-pill); font-size: var(--fs-xs); }
+
+.tree-list { flex: 1; min-height: 80px; overflow: auto; padding: 8px 10px 10px; }
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-bottom: 1px;
+  padding-right: 10px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.tree-row.nested::before {
+  content: '';
+  position: absolute;
+  left: calc((var(--depth, 1) - 1) * 20px + 18px);
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--line-2);
+  pointer-events: none;
+}
+.tree-row:hover { background: var(--hover); color: var(--text); }
+.tree-row.active { background: var(--active-pill); color: var(--text); font-weight: 500; }
+
 .fold, .node, .chain { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
-.arrow { width: 20px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--text-3); transition: transform 0.15s; }
+.arrow { width: 18px; height: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--text-3); transition: transform 0.15s var(--ease-out); }
 .arrow.open { transform: rotate(90deg); }
+.leaf-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); opacity: 0.55; }
+.tree-row.active .leaf-dot { background: var(--text); opacity: 0.9; }
+
 .node { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; text-align: left; }
 .node-text { flex: 0 1 auto; min-width: 0; }
-.node-label { flex: 0 0 auto; max-width: 40%; color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; }
-.node:focus-visible, .fold:focus-visible, .chain:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
-small { flex: none; margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; }
-.chain { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; text-align: left; color: var(--text-3); font-size: var(--fs-xs); }
-.chain:hover { background: var(--hover); }
-.empty { padding: 20px 12px; color: var(--text-3); font-size: var(--fs-sm); }
+.node-label { flex: 0 0 auto; max-width: 38%; color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; }
+.node:focus-visible, .fold:focus-visible, .chain:focus-visible { outline: 2px solid var(--line-strong); outline-offset: -2px; border-radius: var(--r-sm); }
+
+.status-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--hover);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.status-pill.on { background: var(--panel); color: var(--text-2); }
+
+.chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  margin-bottom: 1px;
+  border-radius: var(--r-md);
+  text-align: left;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.chain:hover { background: var(--hover); color: var(--text-2); }
+.empty { padding: 28px 12px; text-align: center; color: var(--text-3); font-size: var(--fs-sm); }
 </style>

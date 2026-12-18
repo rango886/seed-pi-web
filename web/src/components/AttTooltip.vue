@@ -44,10 +44,10 @@ watch(
 </template>
 
 <style scoped>
-.att-tip { position: fixed; z-index: 60; max-width: min(420px, calc(100vw - 16px)); padding: 8px 10px; border-radius: var(--r-md); background: var(--elev); border: 1px solid var(--line); box-shadow: var(--shadow-lg); font-size: var(--fs-xs); line-height: 1.55; color: var(--text-2); opacity: 0; transform: translateY(2px); transition: opacity 0.12s, transform 0.12s; pointer-events: none; }
+.att-tip { position: fixed; z-index: 60; max-width: min(420px, calc(100vw - 16px)); padding: 8px 12px; border-radius: var(--r-lg); background: var(--elev); border: 1px solid var(--line); box-shadow: var(--shadow-lg); font-size: var(--fs-xs); line-height: 1.55; color: var(--text-2); opacity: 0; transform: translateY(2px); transition: opacity 0.12s, transform 0.14s var(--ease-out); pointer-events: none; }
 .att-tip.on { opacity: 1; transform: none; }
 .tip-head { display: flex; align-items: baseline; gap: 6px; color: var(--text); font-size: var(--fs-sm); }
-.tip-no { flex: none; min-width: 17px; height: 17px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.tip-no { flex: none; min-width: 17px; height: 17px; padding: 0 5px; border-radius: var(--r-pill); background: var(--active-pill); color: var(--text); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .tip-name { min-width: 0; overflow-wrap: anywhere; }
 .tip-path { margin-top: 5px; font-family: var(--font-code); color: var(--text-3); overflow-wrap: anywhere; }
 .tip-info { margin-top: 2px; color: var(--text-3); }

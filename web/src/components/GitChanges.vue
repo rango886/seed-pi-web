@@ -90,15 +90,15 @@ function context(e, entry, group) {
 .git-changes { flex: none; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .branch { flex: none; display: flex; align-items: center; gap: 7px; padding: 6px 12px; color: var(--text-2); font-size: var(--fs-sm); }
 .branch-symbol { color: var(--text-2); }
-.total { flex: none; border-radius: var(--r-pill); padding: 0 6px; background: var(--active); font-size: var(--fs-xs); color: var(--text-2); }
-.layout { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: transparent; border: 0; border-radius: var(--r-sm); color: var(--text-3); cursor: pointer; }
-.layout:hover { background: var(--active); }
+.total { flex: none; border-radius: var(--r-pill); padding: 0 6px; background: var(--hover); font-size: var(--fs-xs); color: var(--text-2); }
+.layout { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: transparent; border: 0; border-radius: var(--r-sm); color: var(--icon); cursor: pointer; transition: background 0.12s, color 0.12s; }
+.layout:hover { background: var(--hover); color: var(--icon-hover); }
 .changes-list { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 6px; }
-.group, .change { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: var(--r-sm); color: var(--text-2); font: inherit; }
-.group { padding: 5px 8px; font-size: var(--fs-xs); font-weight: 600; }
-.change { min-height: 27px; padding: 3px 9px; font-size: var(--fs-sm); }
-.change:hover, .group:hover { background: var(--active); }
-.change svg { flex: none; color: var(--text-2); }
+.group, .change { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: var(--r-sm); color: var(--text-2); font: inherit; transition: background 0.12s; }
+.group { padding: 5px 8px; font-size: var(--fs-xs); font-weight: 500; }
+.change { min-height: 28px; padding: 3px 9px; font-size: var(--fs-sm); }
+.change:hover, .group:hover { background: var(--hover); }
+.change svg { flex: none; color: var(--icon); }
 .fold-icon { color: var(--text-3); transition: transform 0.15s; }
 .change .fold-icon { color: var(--text-3); }
 .fold-icon.open { transform: rotate(90deg); }

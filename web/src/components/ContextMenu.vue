@@ -6,7 +6,7 @@ import Icon from './Icon.vue';
 const el = ref(null);
 const pos = ref({ left: 0, top: 0 });
 const sub = ref(-1);
-const subLeft = ref(false); // 右边放不下时子菜单往左开
+const subLeft = ref(false);
 
 watch(
   () => view.ctx,
@@ -69,17 +69,21 @@ onUnmounted(() => {
         @mouseenter="!view.mobile && (sub = it.children ? i : -1)"
         @click="run(it, i, $event)"
       >
+        <Icon v-if="it.icon" :name="it.icon" :size="15" class="micon" />
         <span class="grow ellipsis">{{ it.label }}</span>
         <span v-if="it.hint" class="key">{{ it.hint }}</span>
         <span v-if="it.key && !view.mobile" class="key">{{ it.key }}</span>
+        <Icon v-if="it.check && !it.children" name="check" :size="14" class="mchk" />
         <Icon v-if="it.children" name="chevron" :size="14" class="chev" />
 
         <div v-if="it.children && sub === i" class="ctxmenu submenu" :class="{ left: subLeft, inline: view.mobile }" @click.stop>
           <template v-for="(c, j) in it.children" :key="j">
             <div v-if="c === '-'" class="sep" />
             <div v-else class="mi" :class="{ dis: c.disabled, danger: c.danger, cur: c.check }" @click="run(c, j, $event)">
+              <Icon v-if="c.icon" :name="c.icon" :size="15" class="micon" />
               <span class="grow ellipsis">{{ c.label }}</span>
               <span v-if="c.hint" class="key">{{ c.hint }}</span>
+              <Icon v-if="c.check" name="check" :size="14" class="mchk" />
             </div>
           </template>
         </div>
@@ -89,19 +93,48 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.ctxmenu { position: fixed; z-index: 70; min-width: 200px; max-width: 340px; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 5px; user-select: none; animation: pop 0.1s ease-out; font-size: var(--fs-sm); }
-.submenu { position: absolute; left: calc(100% + 2px); top: -5px; }
-.submenu.left { left: auto; right: calc(100% + 2px); }
-/* 窄屏：子菜单直接在下面展开 */
-.submenu.inline { position: static; box-shadow: none; border: 0; padding: 2px 0 2px 12px; min-width: 0; background: transparent; animation: none; width: 100%; }
-.mi { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: var(--r-sm); cursor: pointer; color: var(--text); }
+/* 对齐 Codex 截图弹出菜单：大圆角、轻投影、克制边框、宽裕条目间距 */
+.ctxmenu {
+  position: fixed;
+  z-index: 70;
+  min-width: 204px;
+  max-width: 320px;
+  background: var(--elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  user-select: none;
+  animation: pop 0.13s var(--ease-out);
+  font-size: var(--fs-sm);
+}
+.submenu { position: absolute; left: calc(100% + 4px); top: -6px; }
+.submenu.left { left: auto; right: calc(100% + 4px); }
+.submenu.inline { position: static; box-shadow: none; border: 0; padding: 2px 0 2px 14px; min-width: 0; background: transparent; animation: none; width: 100%; }
+
+.mi {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  color: var(--text);
+  transition: background 0.1s ease;
+}
 .mi:hover, .mi.open { background: var(--hover); }
 .mi.dis { opacity: 0.4; cursor: default; }
 .mi.dis:hover { background: transparent; }
 .mi.danger { color: var(--err); }
-/* 勾选过的项（开关、当前选项）：不开头的 ✓ 图标，直接把这一项标成主题色 */
-.mi.cur { color: var(--accent-text); }
+.mi.danger .micon { color: var(--err); }
+.mi.cur { font-weight: 500; }
+
+.micon { color: var(--icon); flex: none; }
+.mchk { color: var(--text-2); flex: none; }
 .key { color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; }
-.chev { color: var(--text-3); }
-.sep { margin: 4px 4px; }
+.chev { color: var(--text-3); flex: none; }
+.sep { margin: 5px 6px; }
 </style>

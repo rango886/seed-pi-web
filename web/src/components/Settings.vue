@@ -1,22 +1,18 @@
 <script setup>
 import { ref, watch } from 'vue';
-import { UI, DEFAULTS, STYLES, useStyle, ACCENTS, ACCENT_NAMES, FONT_PRESETS, MONO_PRESETS, view, resetSettings } from '../settings.js';
+import { UI, DEFAULTS, FONT_PRESETS, MONO_PRESETS, view, resetSettings } from '../settings.js';
 import { toast, readBackup, restoreBackup } from '../store.js';
 import { DISPLAY_MODES } from '../block-display.js';
 import { flushPrefs, freezePrefs } from '../prefs.js';
+import Icon from './Icon.vue';
 
 const close = () => (view.settingsOpen = false);
-const fileInput = ref(null); // 导入用的隐藏文件框
+const fileInput = ref(null);
 
-// ---- 导出 / 导入 ----
-// 要备份的东西全在后端数据目录（~/.seed-pi-web）里：
-//   prefs：偏好设置（界面设置、会话列表怎么看/怎么摆、侧栏宽度…，见 prefs.js）
-//   favorites / archived / starred：收藏的目录、归档、星标
-// 访问令牌只在浏览器里，不会导出（导出的东西可能会发给别人）。
 async function exportSettings() {
   let backup;
   try {
-    await flushPrefs(); // 刚改的设置可能还没发到后端，先发掉
+    await flushPrefs();
     backup = await readBackup();
   } catch (err) {
     toast(`导出失败：${err.message}`, 'error');
@@ -33,10 +29,9 @@ async function exportSettings() {
   toast(`已导出 ${name}`);
 }
 
-/** 导入：整份发回后端替换，然后刷一次页面让各处重新读一遍 */
 async function importSettings(e) {
   const file = e.target.files?.[0];
-  e.target.value = ''; // 清掉，同一个文件还能再导一次
+  e.target.value = '';
   if (!file) return;
   let data;
   try {
@@ -51,7 +46,7 @@ async function importSettings(e) {
   }
   const backup = {};
   for (const k of ['prefs', 'favorites', 'archived', 'starred']) if (data[k] !== undefined) backup[k] = data[k];
-  freezePrefs(); // 这一刻起本页不再往后端写设置，免得把导入的内容盖回去
+  freezePrefs();
   try {
     await restoreBackup(backup);
   } catch (err) {
@@ -62,7 +57,7 @@ async function importSettings(e) {
   toast('已导入，正在重新载入…', 'info', 3000);
   setTimeout(() => location.reload(), 700);
 }
-// 按用途分三项：界面、聊天正文、代码 / 终端。聊天可选择跟随界面。
+
 const fontFields = [
   { key: 'font', label: '界面字体', presets: FONT_PRESETS },
   { key: 'chatFont', label: '聊天字体', presets: FONT_PRESETS },
@@ -74,13 +69,11 @@ function onFontPick(e, field) {
   const v = e.target.value;
   if (v === '__custom') {
     fontCustom.value[field.key] = true;
-    // 保留现有值，避免“自定义”空输入与聊天的“跟随界面”互相混淆。
     return;
   }
   fontCustom.value[field.key] = false;
   UI[field.key] = v;
 }
-// 切换整体样式 / 恢复默认时同步下拉框状态。
 for (const field of fontFields) {
   watch(() => UI[field.key], (v) => { fontCustom.value[field.key] = !isPreset(v, field); });
 }
@@ -90,7 +83,7 @@ function onKey(e) {
     close();
   }
 }
-// 滑块：[字段, 标题, 最小, 最大, 步长, 单位格式]
+
 const textSliders = [
   ['fontSize', '界面字号', 12, 20, 1, (v) => `${v}px`],
   ['userFontSize', '用户消息字号', 12, 24, 1, (v) => `${v}px`],
@@ -111,57 +104,26 @@ const layoutSliders = [
 
 <template>
   <Transition name="drawer">
-    <!-- 类名刻意和 App.vue 的 .mask 区分开：子组件根元素会同时带上父组件的 scoped 标记，
-         两处同名 class 的样式会互相覆盖（同名时后编译的那条赢），之前就是这样把抽屉弄成透明的 -->
     <div v-if="view.settingsOpen" class="settings-mask" @mousedown.self="close" @keydown="onKey">
       <aside class="settings-drawer" tabindex="-1">
         <header class="head">
           <div class="title">界面设置</div>
           <div class="grow" />
-          <button class="btn icon sm flat" title="关闭 (Esc)" @click="close">✕</button>
+          <button class="btn icon sm flat" title="关闭 (Esc)" aria-label="关闭界面设置" @click="close">
+            <Icon name="close" :size="16" />
+          </button>
           <input ref="fileInput" type="file" accept=".json,application/json" style="display: none" @change="importSettings" />
         </header>
 
         <div class="body">
+          <!-- 外观：仅明暗双色（极简 Codex 风格，无主题色 / 多风格） -->
           <section>
             <h3>外观</h3>
             <div class="card">
-              <div class="item col">
-                <span class="label">整体风格</span>
-                <div class="styles">
-                  <button v-for="s in STYLES" :key="s.value" class="style" :class="{ on: UI.uiStyle === s.value }" :aria-pressed="UI.uiStyle === s.value" @click="useStyle(s.value)">
-                    <span class="sty-name">{{ s.label }}</span>
-                  </button>
-                </div>
-              </div>
               <div class="item">
                 <span class="label">深浅色</span>
                 <div class="seg">
                   <button v-for="[v, l] in [['light', '浅色'], ['dark', '深色'], ['auto', '跟随系统']]" :key="v" :class="{ on: UI.theme === v }" @click="UI.theme = v">{{ l }}</button>
-                </div>
-              </div>
-              <div class="item col">
-                <span class="label">主题色</span>
-                <div class="swatches">
-                  <button
-                    v-for="c in ACCENTS"
-                    :key="c"
-                    class="sw"
-                    :class="{ on: UI.accent.toLowerCase() === c }"
-                    :style="{ background: c }"
-                    :title="ACCENT_NAMES[c] || c"
-                    @click="UI.accent = c"
-                  />
-                  <label class="sw custom" :class="{ on: !ACCENTS.includes(UI.accent.toLowerCase()) }" title="自定义颜色" :style="{ background: ACCENTS.includes(UI.accent.toLowerCase()) ? '' : UI.accent }">
-                    <input v-model="UI.accent" type="color" />
-                    <span v-if="ACCENTS.includes(UI.accent.toLowerCase())">+</span>
-                  </label>
-                </div>
-              </div>
-              <div class="item">
-                <span class="label">正文排版</span>
-                <div class="seg">
-                  <button v-for="[v, l] in [['default', '经典'], ['github', 'GitHub'], ['pi', 'pi']]" :key="v" :class="{ on: UI.mdStyle === v }" @click="UI.mdStyle = v">{{ l }}</button>
                 </div>
               </div>
             </div>
@@ -264,16 +226,16 @@ const layoutSliders = [
             <h3>侧栏按钮</h3>
             <div class="card">
               <label class="item" title="隐藏后 Alt+N 照样能用">
-                <span class="label">显示「当前」按钮</span>
+                <span class="label">显示「当前目录」按钮</span>
                 <input v-model="UI.newShow" type="checkbox" class="switch" />
               </label>
-              <label class="item" title="隐藏后 Alt+Shift+N 照样能用">
-                <span class="label">显示「其他」按钮</span>
-                <input v-model="UI.dirShow" type="checkbox" class="switch" />
-              </label>
-              <label class="item">
-                <span class="label">显示「临时」按钮</span>
+              <label class="item" title="隐藏后 Alt+T 照样能用">
+                <span class="label">显示「临时对话」按钮</span>
                 <input v-model="UI.tempShow" type="checkbox" class="switch" />
+              </label>
+              <label class="item" title="隐藏后 Alt+Shift+N 照样能用">
+                <span class="label">显示「选择目录」按钮</span>
+                <input v-model="UI.dirShow" type="checkbox" class="switch" />
               </label>
             </div>
           </section>
@@ -282,17 +244,18 @@ const layoutSliders = [
           <section v-if="UI.tempShow">
             <h3>临时会话</h3>
             <div class="card">
-                <div class="item col">
-                  <span class="label">临时文件夹建在哪</span>
-                  <input v-model.lazy.trim="UI.tempRoot" aria-label="临时文件夹建在哪" class="input mono" :placeholder="DEFAULTS.tempRoot" title="{data} = ~/.seed-pi-web，还能用 {home} {tmp}，~ 开头按用户目录。放 {tmp} 的话系统清理时可能被删" @change="!UI.tempRoot && (UI.tempRoot = DEFAULTS.tempRoot)" />
-                </div>
-                <div class="item col">
-                  <span class="label">文件夹名</span>
-                  <input v-model.lazy.trim="UI.tempName" aria-label="临时文件夹名" class="input mono" :placeholder="DEFAULTS.tempName" title="{date} 日期、{time} 时分秒、{rand} 4 位随机字符，重名自动加 -1、-2。没用上的空文件夹过一天自动清掉" @change="!UI.tempName && (UI.tempName = DEFAULTS.tempName)" />
-                </div>
+              <div class="item col">
+                <span class="label">临时文件夹建在哪</span>
+                <input v-model.lazy.trim="UI.tempRoot" aria-label="临时文件夹建在哪" class="input mono" :placeholder="DEFAULTS.tempRoot" title="{data} = ~/.seed-pi-web，还能用 {home} {tmp}，~ 开头按用户目录。放 {tmp} 的话系统清理时可能被删" @change="!UI.tempRoot && (UI.tempRoot = DEFAULTS.tempRoot)" />
+              </div>
+              <div class="item col">
+                <span class="label">文件夹名</span>
+                <input v-model.lazy.trim="UI.tempName" aria-label="临时文件夹名" class="input mono" :placeholder="DEFAULTS.tempName" title="{date} 日期、{time} 时分秒、{rand} 4 位随机字符，重名自动加 -1、-2。没用上的空文件夹过一天自动清掉" @change="!UI.tempName && (UI.tempName = DEFAULTS.tempName)" />
+              </div>
             </div>
           </section>
         </div>
+
         <footer class="foot">
           <button class="btn sm flat" @click="exportSettings">导出</button>
           <button class="btn sm flat" @click="fileInput.click()">导入</button>
@@ -305,60 +268,61 @@ const layoutSliders = [
 </template>
 
 <style scoped>
-.settings-mask { position: fixed; inset: 0; z-index: 55; background: rgba(15, 23, 42, 0.12); display: flex; justify-content: flex-end; }
-.settings-drawer { width: 460px; max-width: 100vw; height: 100%; background: var(--panel); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; outline: none; }
-.head { display: flex; align-items: center; gap: 8px; min-height: var(--top-height); padding: 16px 24px; border-bottom: 1px solid var(--line); }
-.title { font-size: calc(var(--fs) + 2px); font-weight: 600; }
+.settings-mask { position: fixed; inset: 0; z-index: 55; background: var(--mask-bg); display: flex; justify-content: flex-end; }
+.settings-drawer {
+  width: 440px;
+  max-width: 100vw;
+  height: 100%;
+  background: var(--elev);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 12px 20px 12px 24px; border-bottom: 1px solid var(--line-2); }
+.title { font-size: calc(var(--fs) + 2px); font-weight: 600; color: var(--text); }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px; scrollbar-gutter: stable; }
-section { padding: 24px 0; }
-section + section { border-top: 1px solid var(--line); }
-h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--text-3); margin: 0 0 12px; }
+section { padding: 20px 0; }
+section + section { border-top: 1px solid var(--line-2); }
+h3 { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); margin: 0 0 10px; letter-spacing: 0.02em; }
 .card { display: flex; flex-direction: column; gap: 4px; }
-.item { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 44px; cursor: default; }
+.item { display: flex; align-items: center; gap: 12px; padding: 8px 0; min-height: 42px; cursor: default; }
 label.item { cursor: pointer; }
-.item.col { flex-direction: column; align-items: stretch; gap: 10px; }
-.label { flex: 1; min-width: 0; color: var(--text-2); }
+.item.col { flex-direction: column; align-items: stretch; gap: 8px; }
+.label { flex: 1; min-width: 0; color: var(--text-2); font-size: var(--fs-sm); }
 .item.col .label { flex: none; }
 .item:has(.range) .label { flex: 0 0 104px; }
-.val { flex: 0 0 54px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.val { flex: 0 0 54px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); }
+
 .range { flex: 1; min-width: 0; width: 0; height: 20px; margin: 0; appearance: none; background: transparent; cursor: pointer; }
-.range::-webkit-slider-runnable-track { height: 3px; border-radius: var(--r-sm); background: var(--line); }
-.range::-moz-range-track { height: 3px; border-radius: var(--r-sm); background: var(--line); }
-.range::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; margin-top: -5px; border: 2px solid var(--accent); border-radius: var(--r-sm); background: var(--panel); }
-.range::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid var(--accent); border-radius: var(--r-sm); background: var(--panel); }
-.range:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-sm); }
+.range::-webkit-slider-runnable-track { height: 3px; border-radius: 9999px; background: var(--active); }
+.range::-moz-range-track { height: 3px; border-radius: 9999px; background: var(--active); }
+.range::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border: 2px solid var(--primary-bg); border-radius: 50%; background: var(--panel); box-shadow: var(--shadow-sm); }
+.range::-moz-range-thumb { width: 10px; height: 10px; border: 2px solid var(--primary-bg); border-radius: 50%; background: var(--panel); box-shadow: var(--shadow-sm); }
+.range:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 4px; border-radius: var(--r-sm); }
 
-.seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px; gap: 2px; }
-.seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: var(--r-sm); cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
-.seg button:hover { background: var(--hover); color: var(--text); }
-.seg button.on { background: var(--accent-softer); color: var(--accent-text); font-weight: 600; }
+/* Codex 分段按钮：柔灰底槽 + 浮起白色/亮灰选中块 */
+.seg { display: inline-flex; flex: none; background: var(--hover); border-radius: var(--r-md); padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: calc(var(--r-md) - 2px); cursor: pointer; color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
 
-.swatches { display: flex; gap: 10px; flex-wrap: wrap; padding: 4px; }
-.styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.style { padding: 12px; text-align: center; border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-.style:hover { border-color: var(--text-3); }
-.style.on { border-color: var(--accent); background: var(--accent-softer); }
-.sty-name { font-weight: 600; color: var(--text); }
-.style.on .sty-name { color: var(--accent-text); }
-.sw { width: 22px; height: 22px; border-radius: var(--r-sm); border: 0; cursor: pointer; position: relative; padding: 0; transition: transform 0.12s; }
-.sw:hover { transform: scale(1.1); }
-.sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text-2); }
-.sw.custom { background: var(--panel-2); border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
-.sw.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
 select.input { cursor: pointer; width: 100%; }
-.text-preview { margin-top: 8px; border: 1px solid var(--line-2); border-radius: var(--r-md); overflow: hidden; }
-.text-preview summary { padding: 12px; color: var(--text-2); font-size: var(--fs-sm); cursor: pointer; }
+.text-preview { margin-top: 8px; border: 1px solid var(--line-2); border-radius: var(--r-lg); overflow: hidden; }
+.text-preview summary { padding: 10px 12px; color: var(--text-2); font-size: var(--fs-sm); cursor: pointer; transition: background 0.12s; }
 .text-preview summary:hover { background: var(--hover); }
 
 .preview { padding: 12px 14px; background: var(--chat-bg); font-size: var(--fs-chat); border-top: 1px solid var(--line-2); }
 .user-message-sample { display: flex; justify-content: flex-end; }
-.sample-bubble { font-family: var(--font-chat); font-size: var(--fs-user); line-height: 1.6; padding: 8px 12px; border: 1px solid var(--bubble-me-border); border-radius: var(--r-bubble); background: var(--bubble-me); color: var(--bubble-me-text); }
+.sample-bubble { font-family: var(--font-chat); font-size: var(--fs-user); line-height: 1.6; padding: 9px 14px; border-radius: var(--r-bubble); background: var(--bubble-me); color: var(--bubble-me-text); }
 .process-samples { display: grid; gap: 8px; }
 .process-samples .blk { margin: 0; }
 .input.mono { font-family: var(--font-code); font-size: var(--fs-sm); }
 .input.num { width: 80px; }
 .item:has(.input.num) .val { flex-basis: auto; }
-.foot { display: flex; align-items: center; flex: none; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.foot { display: flex; align-items: center; flex: none; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--line-2); }
+
 @media (max-width: 400px) {
   .head, .foot { padding-left: 16px; padding-right: 16px; }
   .body { padding: 0 16px; }
@@ -367,8 +331,8 @@ select.input { cursor: pointer; width: 100%; }
   .seg button { padding: 5px 8px; }
 }
 
-.drawer-enter-active, .drawer-leave-active { transition: background 0.2s; }
-.drawer-enter-active .settings-drawer, .drawer-leave-active .settings-drawer { transition: transform 0.22s ease; }
+.drawer-enter-active, .drawer-leave-active { transition: background 0.2s ease; }
+.drawer-enter-active .settings-drawer, .drawer-leave-active .settings-drawer { transition: transform 0.24s var(--ease-out); }
 .drawer-enter-from, .drawer-leave-to { background: transparent; }
 .drawer-enter-from .settings-drawer, .drawer-leave-to .settings-drawer { transform: translateX(100%); }
 </style>

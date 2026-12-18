@@ -87,12 +87,12 @@ onUnmounted(() => {
 
 <style scoped>
 .select-trigger { display: inline-flex; align-items: center; gap: 6px; }
-.select-trigger.on { border-color: var(--accent); color: var(--accent-text); background: var(--accent-softer); }
-.select-trigger:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
-.select-menu { position: fixed; z-index: 75; min-width: 200px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 5px; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); color: var(--text); font-size: var(--fs-sm); }
-.select-option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.select-trigger.on { border-color: var(--line-strong); color: var(--text); background: var(--active-pill); }
+.select-trigger:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+.select-menu { position: fixed; z-index: 75; min-width: 200px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 6px; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); color: var(--text); font-size: var(--fs-sm); animation: pop 0.13s var(--ease-out); }
+.select-option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; transition: background 0.1s ease; }
 .select-option:hover, .select-option:focus-visible { background: var(--hover); outline: none; }
-.select-option.current { color: var(--accent-text); }
+.select-option.current { font-weight: 500; }
 .option-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .option-text small { color: var(--text-3); font-size: var(--fs-xs); }
 </style>

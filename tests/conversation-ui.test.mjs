@@ -46,7 +46,7 @@ async function harness(t) {
   const apiModule = synthetic({ connect: noop, fire: noop, upload: noop, ...api });
   const settings = synthetic({ UI: {}, view: vue.reactive({}) });
   const util = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'), { context });
-  await util.link(async name => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name)));
+  await util.link(async name => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name)));
   const code = await fs.readFile(new URL('../web/src/store.js', import.meta.url), 'utf8');
   const store = new vm.SourceTextModule(code + '\nexport { onServerMsg as dispatch, openLazy as showLazy };', { context });
   await store.link(async name => name === './util.js' ? util : name === './api.js' ? apiModule : name === './settings.js' ? settings : synthetic(vue));
@@ -467,7 +467,7 @@ test('bubble actions stay localized; tree clicks jump and switches are explicit 
   assert.match(message.styles[0].content, /@media \(hover: none\)/);
   const menu = await fs.readFile(new URL('../web/src/menus.js', import.meta.url), 'utf8');
   assert.doesNotMatch(menu, /从某条消息分叉|pickFork/);
-  assert.match(menu, /复制为新会话/);
+  assert.match(menu, /复制为新对话/);
   const tree = (await read('ConversationBranches.vue')).template.content;
   assert.match(tree, /@click="jump\(row.n\)"/);
   assert.doesNotMatch(tree, /@click="navigate\(row.n\)"/);
@@ -480,12 +480,12 @@ test('bubble actions stay localized; tree clicks jump and switches are explicit 
   assert.match(tree, /@click.stop="toggle\(row.n.id\)"/);
   assert.doesNotMatch(tree, /preview|selectedId|切换到这里继续|返回上一条路径|定位当前|问题预览|切换会回到|切换只改变/);
   assert.doesNotMatch(tree, /<Icon name="(?:chat|more)"|最近访问|class="recent"/);
-  assert.match(tree, /Math.min\(row.depth, 10\) \* 28 \+ 6/);
-  assert.match(tree, /stroke-width="2.4"[^>]*><path d="M9 6l6 6-6 6"/);
+  assert.match(tree, /Math.min\(row.depth, 10\) \* 20 \+ 10/);
+  assert.match(tree, /<span class="arrow"><Icon name="chevron" :size="12" \/><\/span>/);
   const styles = (await read('ConversationBranches.vue')).styles[0].content;
-  assert.match(styles, /\.search \{[^}]*margin: 16px 14px;/);
-  assert.match(styles, /\.tree-row \{[^}]*gap: 8px;[^}]*height: 28px;/);
-  assert.match(styles, /\.arrow \{ width: 20px;/);
+  assert.match(styles, /\.search \{[^}]*border-bottom: 1px solid var\(--line-2\)/);
+  assert.match(styles, /\.tree-row \{[^}]*gap: 6px;[^}]*height: 32px;/);
+  assert.match(styles, /\.arrow \{ width: 18px;/);
   const outline = (await read('ChatOutline.vue')).template.content;
   assert.doesNotMatch(outline, /本会话的问题|class="head"/);
   assert.doesNotMatch(styles, /-webkit-line-clamp/);
@@ -513,12 +513,12 @@ test('branches share the panel styling but sit directly above the same-width com
   assert.match(shell, /\.floating-panel\.inline \{[^}]*pointer-events: auto;/);
 });
 
-test('fork action uses a square, straight side-branch arrow with a firmer stroke', async () => {
+test('icons come from Lucide with one uniform stroke style (no per-icon special cases)', async () => {
   const source = await fs.readFile(new URL('../web/src/components/Icon.vue', import.meta.url), 'utf8');
-  const fork = source.match(/fork: '([^']+)'/)[1];
-  assert.equal(fork, 'M5 4v16M5 12h15M16 8l4 4-4 4');
-  assert.doesNotMatch(fork, /[acqst]/i, 'use only straight segments, without curves or circular nodes');
-  assert.match(source, /name === 'fork' \? 2 : 1\.8/);
-  assert.match(source, /:stroke-linecap="name === 'fork' \? 'square' : 'round'"/);
-  assert.match(source, /:stroke-linejoin="name === 'fork' \? 'miter' : 'round'"/);
+  const icons = await fs.readFile(new URL('../web/src/icons.js', import.meta.url), 'utf8');
+  assert.match(icons, /from 'lucide'/);
+  assert.match(icons, /fork: GitFork,/);
+  assert.match(source, /stroke-linecap="round"/);
+  assert.match(source, /stroke-linejoin="round"/);
+  assert.doesNotMatch(source, /name === 'fork'/);
 });

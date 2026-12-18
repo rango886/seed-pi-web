@@ -553,7 +553,7 @@ async function onTakeOver() {
     <ModelMenu v-if="menu === 'model'" :pos="popPos" @close="menu = null" />
     <div v-if="menu === 'thinking'" class="pop think-pop" :style="{ left: popPos.left + 'px', bottom: popPos.bottom + 'px' }">
       <div v-for="l in S.thinkingLevels" :key="l" class="lv" :class="{ cur: l === thinking }" @click="chooseThinking(l)" @contextmenu.prevent.stop="thinkMenu($event, l)">
-        <span class="check">{{ l === thinking ? '✓' : '' }}</span>
+        <span class="check"><Icon v-if="l === thinking" name="check" :size="14" /></span>
         <span class="grow">{{ levelName(l) }}</span>
         <span class="dim small">{{ l }}</span>
       </div>
@@ -639,8 +639,7 @@ async function onTakeOver() {
       />
       <div class="bar">
         <button class="ibtn" title="添加图片或文件（也可以直接粘贴、拖进来，或输入 @ 引用项目里的文件）" :disabled="disabled" @click="fileInput.click()">
-          <!-- 加号用实心路径而不是描边：横竖两笔刚好落在整像素上（2px 宽、端点是整数），不会出现发虚、边缘歪掉 -->
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M8 3h2v5h5v2h-5v5H8v-5H3V8h5z" /></svg>
+          <Icon name="plus" :size="18" />
         </button>
         <input ref="fileInput" type="file" multiple hidden @change="onPickFiles" />
 
@@ -661,12 +660,12 @@ async function onTakeOver() {
           <button v-if="hasInput" class="btn sm" title="Alt+Enter：等全部做完再发" @click="send(true)">排队</button>
           <button v-if="hasInput" class="btn sm primary" title="当前这步做完后插进去" @click="send(false)">插话</button>
           <button v-if="!viewer" class="round stop" title="停止 (Esc)" @click="stop">
-            <svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+            <Icon name="stop" :size="14" />
           </button>
         </template>
         <button v-else class="round send" :class="{ starting: startingShown }" :disabled="disabled || !hasInput" :title="startingShown ? '正在启动 pi…' : '发送'" @click="send(false)">
           <span v-if="startingShown" class="spin" />
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          <Icon v-else name="up" :size="16" :weight="2" />
         </button>
       </div>
 
@@ -678,95 +677,129 @@ async function onTakeOver() {
 .composer { position: relative; flex: none; pointer-events: none; }
 /* 输入框整个悬在对话上面，只有卡片本身（和弹出的菜单）接鼠标事件，中间空白处让滚轮穿透给下面的对话 */
 .box, .pop { pointer-events: auto; }
-.box { --box-px: var(--sp3); --box-pt: var(--sp2); --box-pb: var(--sp2); position: relative; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow); padding: var(--box-pt) var(--box-px) var(--box-pb); transition: border-color 0.15s, box-shadow 0.15s; }
-/* 顶边留一条容易抓住的热区；悬停 / 拖动时才显示细线，不占输入空间。 */
-.composer-resizer { position: absolute; z-index: 3; top: -5px; left: 12px; right: 12px; height: 10px; cursor: ns-resize; touch-action: none; outline: none; }
-.composer-resizer::after { content: ''; position: absolute; top: 4px; left: calc(50% - 22px); width: 44px; height: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
+.box {
+  --box-px: 14px;
+  --box-pt: 10px;
+  --box-pb: 10px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow);
+  padding: var(--box-pt) var(--box-px) var(--box-pb);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.composer-resizer { position: absolute; z-index: 3; top: -5px; left: 16px; right: 16px; height: 10px; cursor: ns-resize; touch-action: none; outline: none; }
+.composer-resizer::after { content: ''; position: absolute; top: 4px; left: calc(50% - 22px); width: 44px; height: 2px; border-radius: 1px; background: var(--line-strong); opacity: 0; transition: opacity 0.15s; }
 .composer-resizer:hover::after, .composer-resizer:focus-visible::after, .box.resizing .composer-resizer::after { opacity: 1; }
-.box.focused { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: var(--shadow), 0 0 0 3px var(--accent-softer); }
-.box.dragging { border-style: dashed; border-color: var(--accent); background: var(--accent-softer); }
+.box.focused { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.box.dragging { border-style: dashed; border-color: var(--text-2); background: var(--panel-2); }
 .box.disabled { opacity: 0.6; }
-.viewer { pointer-events: auto; display: flex; align-items: center; gap: 8px; margin-bottom: var(--sp2); padding: 6px 6px 6px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--text-2); box-shadow: var(--shadow-sm); }
-.vdot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
-/* 上下留白都按同一个数来：卡片 8px + 输入框 6px，再加上行高自带的半行空隙，文字上下一样宽。
-   min-height 也只留一行的量（内容 + 上下 padding），不然单行时下面会多出一截空的，看着上紧下松。
-   下边再留 8px：让输入框跟下面那排按钮（+ / 模型 / 发送）拉开一点，不贴着 */
-.ta { font-family: var(--font-chat); font-size: var(--fs-user); display: block; width: 100%; resize: none; border: 0; background: transparent; outline: none; padding: 6px 2px; margin-bottom: 8px; line-height: var(--lh); min-height: calc(var(--lh) * 1em + 12px); max-height: 72vh; overflow-y: hidden; }
+.viewer { pointer-events: auto; display: flex; align-items: center; gap: 8px; margin-bottom: var(--sp2); padding: 6px 8px 6px 12px; border: 1px solid var(--line); background: var(--elev); border-radius: var(--r-lg); font-size: var(--fs-sm); color: var(--text-2); box-shadow: var(--shadow-sm); }
+.vdot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.ta { font-family: var(--font-chat); font-size: var(--fs-user); display: block; width: 100%; resize: none; border: 0; background: transparent; outline: none; padding: 4px 4px; margin-bottom: 8px; line-height: var(--lh); min-height: calc(var(--lh) * 1em + 8px); max-height: 72vh; overflow-y: hidden; }
 
 .ta::placeholder { color: var(--text-3); opacity: 1; }
 
-.bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .bar > * { flex-shrink: 0; }
 .bar > .chip { flex-shrink: 1; min-width: 0; }
-/* 和右边那几个 chip 一个观感：浅底 + 细边，悬停换成主题色 */
-.ibtn { width: 30px; height: 30px; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-pill); color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: border-color 0.15s, color 0.15s, background 0.15s; }
-.ibtn:hover { border-color: var(--accent); color: var(--accent-text); background: var(--accent-softer); }
-.chip { height: 30px; max-width: 260px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-pill); color: var(--text-2); cursor: pointer; font-size: var(--fs-sm); transition: background 0.15s, border-color 0.15s, color 0.15s; }
-.chip:hover, .chip.on { border-color: var(--accent); color: var(--accent-text); background: var(--accent-softer); }
-.chip:disabled { opacity: 0.5; pointer-events: none; }
-/* 下拉箭头：用线画的小折线，比 ▾ 这种字体符号更匀称，跟着 chip 颜色走 */
-.chip .caret { flex: none; color: var(--text-3); margin-right: -2px; transition: color 0.15s; }
-.chip:hover .caret, .chip.on .caret { color: var(--accent-text); }
+/* 对齐 Codex 输入框底部按钮：无边框轻盈透明底，悬停中性灰 */
+.ibtn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-pill);
+  color: var(--icon);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.ibtn:hover { color: var(--icon-hover); background: var(--hover); }
+.chip {
+  height: 30px;
+  max-width: 260px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.chip:hover { color: var(--text); background: var(--hover); }
+.chip.on { color: var(--text); background: var(--active-pill); }
+.chip:disabled { opacity: 0.45; pointer-events: none; }
+.chip .caret { flex: none; color: var(--text-3); margin-right: -2px; transition: color 0.14s; }
+.chip:hover .caret, .chip.on .caret { color: var(--text-2); }
 
-
-/* “排队 / 插话”：和两边的 chip、图标按钮统一 30px 高度与全局圆角。 */
 .bar .btn { height: 30px; padding: 0 12px; border-radius: var(--r-pill); }
-/* 发送 / 停止：与同一排其他按钮使用相同的全局圆角。 */
-.round { width: 30px; height: 30px; border-radius: var(--r-sm); border: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: background 0.15s, transform 0.1s; }
+/* 发送 / 停止：对齐 Codex 圆形纯黑/纯白主按钮 */
+.round {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
 .round:active { transform: scale(0.94); }
-.send { background: var(--accent); color: #fff; }
-.send:hover { background: var(--accent-hover); }
-.send:disabled { border: 1px solid var(--line); background: var(--panel-2); color: var(--text-2); cursor: default; transform: none; }
-/* 启动 pi 时发送按钮里转圈：圈跟着按钮文字颜色走，蓝底、灰底上都看得见 */
+.send { background: var(--primary-bg); color: var(--primary-fg); }
+.send:hover { background: var(--primary-hover); }
+.send:disabled { border: 0; background: var(--active-pill); color: var(--text-3); cursor: default; transform: none; }
 .send.starting .spin { border-color: currentColor; border-right-color: transparent; }
-.stop { background: var(--text); color: var(--panel); }
+.stop { background: var(--primary-bg); color: var(--primary-fg); }
 .stop:hover { background: var(--err); color: #fff; }
 
-.atts { display: flex; gap: 8px; padding: 8px 0; flex-wrap: wrap; align-items: flex-start; }
-/* 附件：全是 72 高的方形磁贴 —— 图片是一张缩略图，文件/文件夹是“图标 + 名字 + 一行小字”，
-   高度一样排得整齐，顺序也跟发送编号对得上。overflow 不能藏（右上角的叉号半悬在角上） */
-.att { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 72px; max-width: 260px; padding: 0; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-md); color: var(--text-2); cursor: grab; user-select: none; overflow: visible; transition: border-color 0.15s, background 0.15s; }
-.att:hover { border-color: var(--text-3); color: var(--text); }
-.att.moving { opacity: 0.45; border-style: dashed; border-color: var(--accent); }
+.atts { display: flex; gap: 8px; padding: 6px 0 8px; flex-wrap: wrap; align-items: flex-start; }
+.att { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 70px; max-width: 260px; padding: 0; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-md); color: var(--text-2); cursor: grab; user-select: none; overflow: visible; transition: border-color 0.14s, background 0.14s; }
+.att:hover { border-color: var(--line-strong); color: var(--text); }
+.att.moving { opacity: 0.45; border-style: dashed; border-color: var(--text-2); }
 .att.up { color: var(--text-3); }
 .att .pic { flex: none; width: 36px; height: 36px; object-fit: cover; border-radius: var(--r-xs); border: 1px solid var(--line-2); display: block; background: var(--hover); }
-/* 文件/文件夹：中间那块放类型 + 大小（水平垂直都居中，占图片的那种“预览”位置）；
-   底部一条加深的横条，里面是图标 + 文件名，像缩略图底下的说明条 */
 .att .atxt { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; }
 .att .ameta { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); line-height: 1.25; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.att .aline { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 10px 5px; border-radius: 0 0 var(--r-inner) var(--r-inner); background: var(--accent-soft); font-size: 11px; line-height: 1.3; color: var(--text-2); }
+.att .aline { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 10px 5px; border-radius: 0 0 var(--r-inner) var(--r-inner); background: var(--hover); font-size: 11px; line-height: 1.3; color: var(--text-2); }
 .att .aname { min-width: 0; }
-/* 图片附件：只露一张缩略图，文件名、序号都等悬停浮层再说 */
-.att.img { width: 72px; height: 72px; padding: 0; gap: 0; background: transparent; border-color: transparent; overflow: visible; }
-.att.img:hover { border-color: var(--line-2); }
+.att.img { width: 70px; height: 70px; padding: 0; gap: 0; background: transparent; border-color: transparent; overflow: visible; }
+.att.img:hover { border-color: var(--line); }
 .att.img .pic { width: 100%; height: 100%; border-radius: inherit; border: 1px solid var(--line-2); }
 .att.img.up .pic { opacity: 0.45; }
-/* 悬停浮层的样式在 AttTooltip.vue 里（消息里的附件也用它） */
 .att .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line-2); }
-.att .prog i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
-/* 移除：圆形，圆心就落在右上角的角上（一半悬在外面）；中间的叉用图标画（字形的 ✕ 靠基线会歪，圆形里居中不了） */
-.att .x { position: absolute; top: -9px; right: -9px; width: 18px; height: 18px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--elev); color: var(--text-2); cursor: pointer; display: none; align-items: center; justify-content: center; padding: 0; box-shadow: var(--shadow-sm); z-index: 2; transition: background 0.12s, border-color 0.12s, color 0.12s; }
+.att .prog i { display: block; height: 100%; background: var(--primary-bg); transition: width 0.2s; }
+.att .x { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--elev); color: var(--icon); cursor: pointer; display: none; align-items: center; justify-content: center; padding: 0; box-shadow: var(--shadow-sm); z-index: 2; transition: background 0.12s, border-color 0.12s, color 0.12s; }
 .att:hover .x, .att:focus-within .x { display: inline-flex; }
 .att .x:hover { background: var(--err); border-color: var(--err); color: #fff; }
-/* “清空”：跟缩略图一样是 72 方块，虚线框 */
-.att-clear { width: 72px; height: 72px; padding: 0; border: 1px dashed var(--line); background: transparent; border-radius: var(--r-md); color: var(--text-3); font-size: var(--fs-xs); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.att-clear { width: 70px; height: 70px; padding: 0; border: 1px dashed var(--line); background: transparent; border-radius: var(--r-md); color: var(--text-3); font-size: var(--fs-xs); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .att-clear:hover { color: var(--err); border-color: var(--err); }
-.at-ic { flex: none; color: var(--text-3); }
+.at-ic { flex: none; color: var(--icon); }
 .at-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-code); color: var(--text); }
 
 .slash { left: 0; right: 0; bottom: calc(100% + 8px); max-height: 320px; overflow-y: auto; }
-.sl { display: flex; align-items: center; gap: 10px; padding: 0 10px; height: 36px; border-radius: var(--r-sm); cursor: pointer; }
-.sl.active { background: var(--accent-soft); }
-.cmd { color: var(--accent-text); flex: none; min-width: 12ch; font-family: var(--font-code); font-weight: 600; }
+.sl { display: flex; align-items: center; gap: 10px; padding: 0 10px; height: 36px; border-radius: var(--r-sm); cursor: pointer; transition: background 0.1s ease; }
+.sl.active { background: var(--active-pill); }
+.cmd { color: var(--text); flex: none; min-width: 12ch; font-family: var(--font-code); font-weight: 600; }
 .args { color: var(--text-3); font-family: var(--font-code); font-size: var(--fs-sm); flex: none; }
 .desc { color: var(--text-2); font-size: var(--fs-sm); }
-.src { font-size: 11px; color: var(--text-3); border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0 6px; line-height: 18px; flex: none; }
+.src { font-size: 11px; color: var(--text-3); background: var(--hover); border-radius: var(--r-xs); padding: 0 6px; line-height: 18px; flex: none; }
 
-/* 恢复原来的小圆环，不显示数字。 */
 .context { gap: 5px; padding: 0 9px; flex-shrink: 0; }
 .context circle { fill: none; stroke-width: 2.2; }
 .context .track { stroke: var(--line); }
-.context .arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.3s; }
+.context .arc { stroke: var(--text-2); stroke-linecap: round; transition: stroke-dasharray 0.3s; }
 .context.warn { color: var(--warn); }
 .context.warn .arc { stroke: var(--warn); }
 .context.danger { color: var(--err); }
@@ -779,19 +812,18 @@ async function onTakeOver() {
 .uact { display: flex; gap: 6px; margin-bottom: 6px; padding: 0 8px 8px; border-bottom: 1px solid var(--line-2); }
 .cost { flex-shrink: 0; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .uact .btn { flex: 1; }
-.think-pop { bottom: 0; left: 0; right: auto; width: 180px; padding: 4px; font-size: var(--fs-sm); }
+.think-pop { bottom: 0; left: 0; right: auto; width: 180px; padding: 6px; font-size: var(--fs-sm); }
 .pop-title { font-size: var(--fs-xs); color: var(--text-3); padding: 4px 8px 6px; }
-.lv { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 4px; border-radius: var(--r-sm); cursor: pointer; }
+.lv { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 6px; border-radius: var(--r-sm); cursor: pointer; transition: background 0.1s ease; }
 .lv:hover { background: var(--hover); }
-.lv.cur { color: var(--accent-text); font-weight: 600; }
-.check { width: 16px; text-align: center; flex: none; }
+.lv.cur { font-weight: 500; }
+.check { width: 16px; display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-2); }
 .small { font-size: inherit; font-weight: normal; }
 @media (max-width: 768px) {
   .bar { gap: 4px; }
   .chip { max-width: none; min-width: 0; flex-shrink: 1; padding: 0 9px; }
-  .box { --box-px: 10px; --box-pt: 10px; --box-pb: 6px; border-radius: var(--r-xl); padding: var(--box-pt) var(--box-px) var(--box-pb); }
+  .box { --box-px: 12px; --box-pt: 10px; --box-pb: 8px; border-radius: var(--r-xl); padding: var(--box-pt) var(--box-px) var(--box-pb); }
 }
-/* 触屏没有悬停，附件删除按钮和高度拖动提示一直可见。 */
 @media (hover: none) {
   .composer-resizer::after { opacity: 0.4; }
   .att .x { display: inline-flex; }

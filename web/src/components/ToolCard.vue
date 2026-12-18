@@ -4,7 +4,8 @@ import { S, openFile } from '../store.js';
 import { UI } from '../settings.js';
 import { useBlockDisplay } from '../block-display.js';
 import { toolSummary, toolPath, textOf, imagesOf, imageSrc, stripAnsi, isAbsPath, joinPath } from '../util.js';
-import { vLazySrc } from '../lazy-media.js';
+import { vLazySrc } from '../lazy-media.js';
+import Icon from './Icon.vue';
 
 const props = defineProps({ call: Object, exec: Object, streaming: Boolean });
 const status = computed(() => props.exec?.status || (props.streaming ? 'pending' : 'unknown'));
@@ -78,7 +79,7 @@ function openPath() {
       <span v-if="status === 'running' || status === 'pending'" class="spin" />
       <span class="blk-meta" :class="{ err: status === 'error' }">{{ statusLabel }}</span>
       <span v-if="dur" class="blk-meta">{{ dur }}</span>
-      <svg class="blk-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6" /></svg>
+      <Icon class="blk-chev" name="chevron" :size="14" />
     </div>
     <pre v-if="!open && preview" class="blk-body out preview">{{ preview }}</pre>
     <div v-if="open && hasBody" class="body">
@@ -97,7 +98,7 @@ function openPath() {
 <style scoped>
 .error .blk-chip { color: var(--err); }
 .blk-sum a { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.blk-sum a:hover { color: var(--accent-text); text-decoration-color: currentColor; }
+.blk-sum a:hover { color: var(--text); text-decoration-color: currentColor; }
 .out.args { background: var(--panel-2); }
 .errout { color: var(--err); }
 .body { max-height: min(440px, 50vh); overflow: auto; overscroll-behavior: contain; }
@@ -111,4 +112,5 @@ function openPath() {
 .imgs { padding: var(--sp2) var(--pad-x); display: flex; flex-wrap: wrap; gap: 8px; }
 .imgs img { height: 200px; max-height: 200px; max-width: 100%; width: auto; object-fit: scale-down; border-radius: var(--r-md); cursor: zoom-in; }
 .imgs img.lazy-pending { width: 200px; height: 200px; }
+.imgs img.lazy-error { width: 200px; height: 104px; cursor: default; }
 </style>

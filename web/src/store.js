@@ -1582,12 +1582,12 @@ const TABS_KEY = 'seed-pi-web-tabs';
 const tabsSaved = readJson(TABS_KEY, {});
 const tabsLive = new Map(); // key -> { tabs, active }
 let tabsCur = '';
-const tabOf = (t) => (t.diff ? { diff: true, path: t.path, cwd: t.cwd, mode: t.mode } : { path: t.path });
+const tabOf = (t) => (t.diff ? { diff: true, path: t.path, cwd: t.cwd, mode: t.mode } : { path: t.path, label: t.label });
 function reviveTab(t) {
   const name = t.path.split(/[\\/]/).pop();
   if (t.diff) return { id: `diff:${t.mode}:${normPath(t.cwd)}:${normPath(t.path)}`, path: t.path, cwd: t.cwd, mode: t.mode, diff: true, name, data: null, error: null };
   // 内容等切到这个标签时再读（见下面的 watch），恢复十几个标签不会一下子发十几个请求
-  return { id: t.path, path: t.path, name, data: null, error: null, loading: false, line: 0, jump: 0 };
+  return { id: t.path, path: t.path, name, label: t.label, data: null, error: null, loading: false, line: 0, jump: 0 };
 }
 function saveTabs() {
   if (!tabsCur) return;
@@ -2008,14 +2008,15 @@ function showHotkeys() {
 }
 
 // ---------------- 文件 ----------------
-/** 打开文件标签页。line：打开后滚到哪一行（模型回复里的 a.js:12 这种） */
-export function openFile(path, { line = 0 } = {}) {
+/** label 只改标签标题，不影响文件名和语法高亮。后台标签等切到时再读内容。 */
+export function openFile(path, { line = 0, label, background = false } = {}) {
   let tab = S.tabs.find((t) => !t.diff && normPath(t.path) === normPath(path));
   if (!tab) {
-    S.tabs.push({ id: path, path, name: path.split(/[\\/]/).pop(), data: null, error: null, loading: true, line: 0, jump: 0 });
+    S.tabs.push(reviveTab({ path, label }));
     tab = S.tabs[S.tabs.length - 1];
-    loadFile(tab);
-  }
+    if (!background) loadFile(tab);
+  } else if (label) tab.label = label;
+  if (background) return;
   if (line) {
     tab.line = line;
     tab.jump = (tab.jump || 0) + 1; // 同一行再点一次也要重新滚过去
