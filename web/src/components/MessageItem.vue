@@ -110,7 +110,7 @@ async function copyMarkdown(text, i) {
 
 <template>
   <!-- 用户：靠右的气泡 -->
-  <div v-if="role === 'user'" class="msg me" :data-msg="m._k" :data-entry="m._entryId" data-role="user">
+  <div v-if="role === 'user'" class="msg me" :data-msg="m._k" :data-entry="m._entryId" :data-outline-id="'msg:' + m._k" data-role="user">
     <div class="col">
       <UserMessageEditor v-if="editing" />
       <div v-else class="bubble me-bubble">
@@ -158,7 +158,7 @@ async function copyMarkdown(text, i) {
   </div>
 
   <!-- 助手：靠左，直接铺在背景上（不带头像、没有气泡底），思考/工具是轻量的卡片 -->
-  <div v-else-if="role === 'assistant'" class="msg ai" :data-msg="m._k" data-role="assistant">
+  <div v-else-if="role === 'assistant'" class="msg ai" :data-msg="m._k" :data-entry="m._entryId" :data-outline-id="'msg:' + m._k" data-role="assistant">
     <div class="col">
       <template v-for="(b, i) in blocks" :key="i">
         <!-- 思考过程：和工具调用用同一套 .blk 卡片样式 -->
@@ -187,7 +187,7 @@ async function copyMarkdown(text, i) {
   </div>
 
   <!-- ! 执行的 shell 命令 -->
-  <div v-else-if="role === 'bashExecution'" class="card shell">
+  <div v-else-if="role === 'bashExecution'" class="card shell" :data-msg="m._k" :data-entry="m._entryId" :data-outline-id="'msg:' + m._k">
     <div class="card-head row">
       <span class="dollar">$</span>
       <span class="ellipsis grow mono">{{ m.command }}</span>
@@ -200,7 +200,7 @@ async function copyMarkdown(text, i) {
   </div>
 
   <!-- 上下文压缩 / 分支摘要：像聊天软件里居中的系统提示 -->
-  <div v-else-if="role === 'compactionSummary' || role === 'branchSummary'" class="sys">
+  <div v-else-if="role === 'compactionSummary' || role === 'branchSummary'" class="sys" :data-msg="m._k" :data-entry="m._entryId" :data-outline-id="'msg:' + m._k">
     <button class="sys-pill" @click="open = !open">
       <span v-if="role === 'compactionSummary'">上下文已压缩 · 之前 {{ fmtTokens(m.tokensBefore) }} tokens</span>
       <span v-else>分支摘要</span>
@@ -210,7 +210,7 @@ async function copyMarkdown(text, i) {
   </div>
 
   <!-- 扩展插入的消息 -->
-  <div v-else-if="role === 'custom'" v-show="m.display !== false" class="sys">
+  <div v-else-if="role === 'custom'" v-show="m.display !== false" class="sys" :data-msg="m._k" :data-entry="m._entryId" :data-outline-id="'msg:' + m._k">
     <div class="card sys-card">
       <div class="sys-tag">{{ m.customType }}</div>
       <div class="md" v-html="renderMarkdown(customText)" />

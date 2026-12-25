@@ -54,9 +54,12 @@ test('sidebar group visibility defaults on, persists per view, and the recent la
   const { readSessionView: read, saveSessionView: save } = preferences;
   assert.equal(read(storage, 'all').showStarred, true);
   assert.equal(read(storage, 'all').showRecent, true);
-  save(storage, 'all', { ...read(storage, 'all'), showStarred: false });
+  assert.equal(read(storage, 'all').starredCollapsed, false);
+  save(storage, 'all', { ...read(storage, 'all'), showStarred: false, starredCollapsed: true });
   assert.equal(read(storage, 'all').showStarred, false);
+  assert.equal(read(storage, 'all').starredCollapsed, true);
   assert.equal(read(storage, 'dir').showStarred, true);
+  assert.equal(read(storage, 'dir').starredCollapsed, false);
   const source = await fs.readFile(new URL('../web/src/components/SidePanel.vue', import.meta.url), 'utf8');
   assert.match(source, /if \(cur\.value\.star === 'starred' \|\| cur\.value\.showStarred === false\) return \[\];/);
   assert.match(source, /v-if="cur\.showRecent !== false" class="section-block sessions-block"/);

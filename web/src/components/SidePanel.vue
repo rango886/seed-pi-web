@@ -9,7 +9,6 @@ import SessionTooltip from './SessionTooltip.vue';
 import { readSessionView, saveSessionView, matchesArchive, matchesStar, sessionInfo, compareSessions, compareSessionFolders, moveSessionFolder } from '../session-list.js';
 
 const q = ref('');
-const starredCollapsed = ref(false);
 const listElement = ref(null);
 const listScrollbarWidth = ref(0);
 const listScrolling = ref(false);
@@ -131,6 +130,10 @@ function saveUI(patch) {
   saveSessionView(localStorage, S.sessionMode, cur.value);
 }
 const isCollapsed = (p) => cur.value.collapsed.includes(p);
+const starredCollapsed = computed(() => !!cur.value.starredCollapsed);
+function toggleStarred() {
+  saveUI({ starredCollapsed: !cur.value.starredCollapsed });
+}
 function toggleDir(key) {
   const list = cur.value.collapsed;
   saveUI({ collapsed: list.includes(key) ? list.filter((x) => x !== key) : [...list, key] });
@@ -384,7 +387,7 @@ function sessionMenu(e, s) {
 
       <!-- 收藏的对话（不加前置星标图标，保持整列左对齐） -->
       <div v-if="starredSessions.length" class="section-block">
-        <button type="button" class="sec-head" :class="{ closed: starredCollapsed }" @click="starredCollapsed = !starredCollapsed">
+        <button type="button" class="sec-head" :class="{ closed: starredCollapsed }" @click="toggleStarred">
           <span>收藏</span>
           <Icon name="caret" :size="12" class="sec-caret" />
         </button>

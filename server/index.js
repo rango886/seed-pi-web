@@ -13,6 +13,7 @@ import { PiAgent, EXTRA_ARGS } from './pi-agent.js';
 import { readResourcePreview } from './resources.js';
 import { modelModules, readModelCatalog } from './models.js';
 import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, invalidateSnapshot, agentDir } from './sessions.js';
+import { createSessionSearch } from './session-search.js';
 import { createTempDir, cleanupTempDirs, listHas } from './temp-dirs.js';
 import { createFavorites, registerFavorites } from './favorites.js';
 import { createPrefs, registerPrefs } from './prefs.js';
@@ -333,6 +334,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
 });
 registerDownloads(app, wrap);
 previews.register(app, wrap);
+const sessionSearch = createSessionSearch();
 const sessionArchive = createSessionArchive(path.join(HOME_DIR, 'session-archive.json'));
 registerSessionArchive(app, wrap, {
   archive: sessionArchive,
@@ -416,6 +418,45 @@ app.get(
   }),
 );
 
+app.get(
+  '/api/sessions/search',
+  wrap(async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    const scope = String(req.query.scope || 'all');
+    const cwd = String(req.query.cwd || '');
+    const includeTools = req.query.includeTools === '1' || req.query.includeTools === 'true';
+    const limit = Math.max(1, Math.min(80, Number(req.query.limit) || 40));
+    if (!q) return res.json({ engine: 'node', query: '', results: [] });
+
+    const ac = new AbortController();
+    const onClose = () => ac.abort();
+    res.on('close', onClose);
+    try {
+      const roots = await liveRoots();
+      const [list, archived, starred] = await Promise.all([
+        listSessions({ cwd: scope === 'dir' && cwd ? cwd : null, roots }),
+        sessionArchive.read(),
+        sessionStars.read(),
+      ]);
+      const enriched = list
+        .map((s) => ({ ...s, archived: archived.has(archiveKey(s.file)), starred: starred.has(archiveKey(s.file)) }))
+        .filter((s) => {
+          if (scope === 'archived') return s.archived;
+          if (s.archived) return false;
+          if (scope === 'starred') return s.starred;
+          return true;
+        });
+      const result = await sessionSearch.searchSessions({ query: q, sessions: enriched, includeTools, limit, signal: ac.signal });
+      if (!res.destroyed) res.json(result);
+    } catch (e) {
+      if (e?.name === 'AbortError' || res.destroyed) return;
+      throw e;
+    } finally {
+      res.off('close', onClose);
+    }
+  }),
+);
+
 app.delete(
   '/api/sessions',
   wrap(async (req, res) => {
@@ -434,7 +475,7 @@ app.delete(
       }));
       await fsp.unlink(file);
       invalidateSnapshot(file);
-      await Promise.all([sessionArchive.set(file, false), sessionStars.set(file, false)]);
+      await Promise.all([sessionArchive.set(file, false), sessionStars.set(file, false), sessionSearch.removeFile(file)]);
       for (const c of clients) {
         if (active.some((a) => a.id === c.agentId)) c.agentId = null;
         send(c, { t: 'session_deleted', file });

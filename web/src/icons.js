@@ -7,7 +7,7 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, Clock, Code, Copy, CopyX, Cpu, Download, Ellipsis, ExternalLink, Eye,
   File, FileArchive, FileCode, FileDiff, FileImage, FileJson, FileLock, FileTerminal, FileText, FileVideo, Folder, FolderPlus,
   GitFork, Globe, History, Image, Info, Keyboard, Layers, Lightbulb, Link, List, ListFilter, ListTree, Lock, Maximize,
-  Maximize2, MessageCircle, MessageSquareDashed, Minimize, Minimize2, Minus, Network, PanelLeft, Pause, PenLine,
+  Maximize2, MessageCircle, MessageSquareDashed, Minimize, Minimize2, Minus, Network, PanelLeft, Pause, PenLine, Pin, PinOff,
   Play, Plus, Power, Puzzle, RotateCw, Search, Settings, Share, SlidersHorizontal, Square, SquarePen, SquareTerminal, Star,
   Trash2, Volume2, VolumeX, Workflow, X, Clapperboard,
 } from 'lucide';
@@ -39,6 +39,8 @@ export const ICONS = {
   info: Info,
   keyboard: Keyboard,
   star: Star,
+  pin: Pin,
+  'pin-off': PinOff,
   lock: Lock,
   at: AtSign,
   clock: Clock,

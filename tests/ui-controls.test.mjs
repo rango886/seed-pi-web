@@ -48,7 +48,7 @@ test('settings use flat grouped surfaces, no helper notes, collapsible previews 
   assert.doesNotMatch(head, /exportSettings|resetSettings|fileInput.click/);
   const foot = template.match(/<footer[\s\S]*?<\/footer>/)[0];
   for (const action of ['exportSettings', 'fileInput.click()', 'resetSettings']) assert.ok(foot.includes(action));
-  assert.match(source, /\.settings-drawer \{[^}]*background: var\(--elev\)/);
+  assert.match(source, /\.settings-modal \{[^}]*background: var\(--elev\)/);
   assert.match(source, /section \+ section \{ border-top: 1px solid var\(--line-2\)/);
   assert.doesNotMatch(source.match(/\.card \{([^}]+)\}/)[1], /border|background|shadow/);
   assert.doesNotMatch(settings, /modern|现代|ACCENTS|uiStyle:\s*'/);

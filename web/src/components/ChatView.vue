@@ -209,6 +209,66 @@ watch(
   () => S.tick,
   () => stick && nextTick(toBottom),
 );
+function flashEl(el) {
+  if (!el?.classList) return;
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  clearTimeout(el._flashT);
+  el._flashT = setTimeout(() => el.classList.remove('flash'), 1600);
+}
+function findJumpMessageIndex(jump) {
+  if (!jump) return -1;
+  if (jump.toolCallId) {
+    const idx = S.messages.findIndex(
+      (m) => Array.isArray(m.content) && m.content.some((b) => b?.type === 'toolCall' && b.id === jump.toolCallId),
+    );
+    if (idx >= 0) return idx;
+  }
+  if (jump.entryId) {
+    const idx = S.messages.findIndex((m) => m._entryId === jump.entryId);
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+function queryJumpTarget(sc, jump) {
+  if (!sc || !jump) return null;
+  if (jump.toolCallId) {
+    const t = sc.querySelector?.(`[data-tool-id="${CSS.escape(jump.toolCallId)}"]`);
+    if (t) return t;
+  }
+  if (jump.entryId) {
+    const el = sc.querySelector?.(`[data-entry="${CSS.escape(jump.entryId)}"]`);
+    if (el) return el.closest?.('.mw') || el;
+  }
+  return null;
+}
+async function applyPendingJump(jump, { smooth = true } = {}) {
+  const sc = scroller.value;
+  if (!sc || !jump) return false;
+  const idx = findJumpMessageIndex(jump);
+  if (idx < 0) {
+    if (Array.isArray(S.toasts)) {
+      const id = Date.now() + Math.random();
+      S.toasts.push({ id, text: '该匹配内容位于历史分支或已压缩上下文中', kind: 'info' });
+      setTimeout(() => { S.toasts = S.toasts.filter((x) => x.id !== id); }, 3500);
+    }
+    return false;
+  }
+  if (idx < renderStart.value) {
+    renderStart.value = Math.max(0, idx - 8);
+    await nextTick();
+  }
+  const el = queryJumpTarget(sc, jump);
+  if (!el) return false;
+  stick = false;
+  const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 20;
+  if (smooth) sc.scrollTo({ top, behavior: 'smooth' });
+  else sc.scrollTop = top;
+  flashEl(el);
+  syncAway();
+  return true;
+}
 // 换会话时回到底部。看 S.messages 是不是整个换了一份：新建会话、打开历史、重新载入都算，
 // 不像 sessionFile 那样在两种“还没写过盘的新会话”之间切换时一点不变
 watch(
@@ -235,6 +295,28 @@ watch(
       });
       return;
     }
+    const pending = S.pendingJump;
+    if (pending) {
+      S.pendingJump = null;
+      const idx = findJumpMessageIndex(pending);
+      deferChatMedia();
+      renderStart.value = idx >= 0 ? Math.min(tailStart, Math.max(0, idx - 8)) : tailStart;
+      stick = idx < 0;
+      away.value = false;
+      fadePhase.value = 'entering';
+      nextTick(async () => {
+        if (idx >= 0) {
+          await applyPendingJump(pending, { smooth: false });
+        } else {
+          await applyPendingJump(pending, { smooth: false });
+          toBottom();
+          syncAway();
+          fillViewport();
+        }
+        triggerFadeIn();
+      });
+      return;
+    }
     deferChatMedia();
     renderStart.value = tailStart;
     stick = true;
@@ -246,6 +328,16 @@ watch(
       fillViewport();
       triggerFadeIn();
     });
+  },
+);
+watch(
+  () => S.pendingJump?.nonce,
+  (nonce) => {
+    if (!nonce || S.switching) return;
+    const pending = S.pendingJump;
+    if (!pending) return;
+    S.pendingJump = null;
+    nextTick(() => applyPendingJump(pending, { smooth: true }));
   },
 );
 async function jumpEntry(id, offset = 12) {
@@ -514,9 +606,45 @@ kbd { font-family: var(--font-code); font-size: var(--fs-xs); color: var(--text-
 .load-older-btn { border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font-size: var(--fs-xs); padding: 6px 14px; border-radius: var(--r-pill); cursor: pointer; }
 .load-older-btn:hover { color: var(--text); border-color: var(--text-3); }
 .mw.tight { margin-top: calc(var(--sp2) - var(--sp5)); }
-/* 从右侧大纲跳过来的那个问题：气泡外面闪一圈强调色 */
-.mw.flash :deep(.me-bubble) { animation: q-flash 1.4s ease-out; }
-@keyframes q-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--active), 0 0 0 1px var(--line-strong); } 100% { box-shadow: 0 0 0 3px transparent, 0 0 0 1px transparent; } }
+/* 从右侧大纲或全文搜索跳过来的目标：统一的柔和淡色洗底（不挤压排版、不改原本圆角） */
+.mw.flash :deep(.msg.ai),
+:deep(.tool-execution.flash) { position: relative; isolation: isolate; }
+.mw.flash :deep(.msg.ai)::before,
+:deep(.tool-execution.flash)::before {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+  border-radius: var(--r-md);
+  pointer-events: none;
+  z-index: -1;
+  animation: jump-wash 1.5s var(--ease-out) forwards;
+}
+:deep(.tool-execution.flash)::before { inset: -2px 0; }
+.mw.flash :deep(.me-bubble) { animation: jump-wash-bubble 1.5s var(--ease-out); }
+.mw.flash :deep(.card) { animation: jump-wash-card 1.5s var(--ease-out); }
+.mw.flash :deep(.sys-pill) { animation: jump-wash-pill 1.5s var(--ease-out); }
+@keyframes jump-wash {
+  0%, 28% { background: color-mix(in srgb, var(--hl-number) 10%, transparent); }
+  100% { background: transparent; }
+}
+@keyframes jump-wash-bubble {
+  0%, 28% { background-color: color-mix(in srgb, var(--hl-number) 14%, var(--bubble-me)); }
+  100% { background-color: var(--bubble-me); }
+}
+@keyframes jump-wash-card {
+  0%, 28% {
+    background-color: color-mix(in srgb, var(--hl-number) 10%, var(--panel));
+    border-color: color-mix(in srgb, var(--hl-number) 36%, var(--line));
+  }
+  100% {
+    background-color: var(--panel);
+    border-color: var(--line);
+  }
+}
+@keyframes jump-wash-pill {
+  0%, 28% { background-color: color-mix(in srgb, var(--hl-number) 16%, var(--hover)); }
+  100% { background-color: var(--hover); }
+}
 /* 回到底部：对齐 Codex 圆形悬浮小按钮 */
 .tobottom {
   position: absolute;

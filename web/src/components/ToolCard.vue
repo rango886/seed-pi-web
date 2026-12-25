@@ -69,7 +69,7 @@ function openPath() {
 </script>
 
 <template>
-  <div class="blk tool-execution" :class="[status, { open }]">
+  <div class="blk tool-execution" :class="[status, { open }]" :data-tool-id="call.id" :data-outline-id="call.id ? 'tool:' + call.id : undefined">
     <div class="blk-head" role="button" tabindex="0" :aria-expanded="open" @click="toggle" @keydown.enter.self.prevent="toggle" @keydown.space.self.prevent="toggle">
       <span class="blk-chip">{{ call.name }}</span>
       <span class="ellipsis grow blk-sum" :title="summary">

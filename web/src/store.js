@@ -25,6 +25,7 @@ export const S = reactive({
   branchBusy: false,
   edit: null, // unsent inline edit; submission alone moves the pi cursor
   branchJump: null,
+  pendingJump: null, // 全文搜索命中跳转目标：{ entryId, toolCallId, nonce }
   branchBack: [],
   tools: {}, // toolCallId -> { status, args, partial, result, durationMs }
   running: false,
@@ -560,13 +561,25 @@ async function openDirRaw(cwd, force = false, sessionFile) {
 }
 export const openDir = guard(openDirRaw);
 
-async function openSessionRaw(file) {
+let pendingJumpSeq = 0;
+
+async function openSessionRaw(file, opts = null) {
+  const jump = opts && (opts.entryId || opts.toolCallId)
+    ? { entryId: opts.entryId || null, toolCallId: opts.toolCallId || null, nonce: ++pendingJumpSeq }
+    : null;
   const currentFile = S.agent?.sessionFile || S.lazy?.file || S.detached?.file;
   if (file && currentFile && !S.agentExited && normPath(currentFile) === normPath(file)) {
     S.activeTab = 'chat';
+    if (jump) S.pendingJump = jump;
     return;
   }
-  await runSwitch(() => call('open_session', { file }));
+  S.pendingJump = jump;
+  try {
+    await runSwitch(() => call('open_session', { file }));
+  } catch (e) {
+    if (S.pendingJump === jump) S.pendingJump = null;
+    throw e;
+  }
 }
 export const openSession = guard(openSessionRaw);
 

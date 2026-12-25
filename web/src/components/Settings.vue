@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, nextTick } from 'vue';
 import { UI, DEFAULTS, FONT_PRESETS, MONO_PRESETS, view, resetSettings } from '../settings.js';
 import { toast, readBackup, restoreBackup } from '../store.js';
 import { DISPLAY_MODES } from '../block-display.js';
@@ -8,6 +8,14 @@ import Icon from './Icon.vue';
 
 const close = () => (view.settingsOpen = false);
 const fileInput = ref(null);
+const modalEl = ref(null);
+
+watch(
+  () => view.settingsOpen,
+  (open) => {
+    if (open) nextTick(() => modalEl.value?.focus());
+  },
+);
 
 async function exportSettings() {
   let backup;
@@ -103,9 +111,10 @@ const layoutSliders = [
 </script>
 
 <template>
-  <Transition name="drawer">
-    <div v-if="view.settingsOpen" class="settings-mask" @mousedown.self="close" @keydown="onKey">
-      <aside class="settings-drawer" tabindex="-1">
+  <Teleport to="body">
+    <Transition name="set-modal">
+      <div v-if="view.settingsOpen" class="settings-mask" @mousedown.self="close" @keydown="onKey">
+        <div ref="modalEl" class="settings-modal" role="dialog" aria-modal="true" aria-label="界面设置" tabindex="-1">
         <header class="head">
           <div class="title">界面设置</div>
           <div class="grow" />
@@ -262,22 +271,34 @@ const layoutSliders = [
           <div class="grow" />
           <button class="btn sm flat" @click="resetSettings">恢复默认</button>
         </footer>
-      </aside>
+      </div>
     </div>
   </Transition>
+  </Teleport>
 </template>
 
 <style scoped>
-.settings-mask { position: fixed; inset: 0; z-index: 55; background: var(--mask-bg); display: flex; justify-content: flex-end; }
-.settings-drawer {
-  width: 440px;
-  max-width: 100vw;
-  height: 100%;
+.settings-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--mask-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vh 16px;
+}
+.settings-modal {
+  width: clamp(520px, 48vw, 720px);
+  max-width: 100%;
+  max-height: min(820px, 88vh);
   background: var(--elev);
-  border-left: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   outline: none;
 }
 .head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 12px 20px 12px 24px; border-bottom: 1px solid var(--line-2); }
@@ -323,7 +344,8 @@ select.input { cursor: pointer; width: 100%; }
 .item:has(.input.num) .val { flex-basis: auto; }
 .foot { display: flex; align-items: center; flex: none; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--line-2); }
 
-@media (max-width: 400px) {
+@media (max-width: 520px) {
+  .settings-mask { padding: 12px; }
   .head, .foot { padding-left: 16px; padding-right: 16px; }
   .body { padding: 0 16px; }
   .item { gap: 8px; }
@@ -331,8 +353,11 @@ select.input { cursor: pointer; width: 100%; }
   .seg button { padding: 5px 8px; }
 }
 
-.drawer-enter-active, .drawer-leave-active { transition: background 0.2s ease; }
-.drawer-enter-active .settings-drawer, .drawer-leave-active .settings-drawer { transition: transform 0.24s var(--ease-out); }
-.drawer-enter-from, .drawer-leave-to { background: transparent; }
-.drawer-enter-from .settings-drawer, .drawer-leave-to .settings-drawer { transform: translateX(100%); }
+.set-modal-enter-active, .set-modal-leave-active { transition: opacity 0.16s ease; }
+.set-modal-enter-active .settings-modal, .set-modal-leave-active .settings-modal { transition: transform 0.18s var(--ease-out), opacity 0.16s ease; }
+.set-modal-enter-from, .set-modal-leave-to { opacity: 0; }
+.set-modal-enter-from .settings-modal, .set-modal-leave-to .settings-modal { opacity: 0; transform: translateY(-6px) scale(0.975); }
+@media (prefers-reduced-motion: reduce) {
+  .set-modal-enter-active, .set-modal-leave-active, .set-modal-enter-active .settings-modal, .set-modal-leave-active .settings-modal { transition: none; }
+}
 </style>

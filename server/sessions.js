@@ -36,7 +36,7 @@ export async function sessionRoots(extra = []) {
 // ---------- 缓存：file -> { size, mtimeMs, head, body } ----------
 // head: { id, cwd, created, parentSession }（header 不会变）
 // body: { offset, name, firstUser, messages }（offset = 已扫描到的字节位置，总在换行符之后）
-const CACHE_FILE = path.join(os.tmpdir(), 'seed-pi-web-sessions-cache-v3.json'); // v3：附带模型、思考强度、用户轮次与大小
+const CACHE_FILE = path.join(os.tmpdir(), 'seed-pi-web-sessions-cache-v4.json'); // v4：统一条数为全部可见条目（含工具调用）并拆分明细
 const cache = new Map();
 try {
   const saved = JSON.parse(fsSync.readFileSync(CACHE_FILE, 'utf8'));
@@ -103,6 +103,30 @@ async function readHead(file) {
 const TYPE_RE = /^\{"type":"([^"]+)"/;
 const ROLE_RE = /"message":\{"role":"([^"]+)"/;
 const MODEL_RE = /"model":"([^"]+)"/;
+const TOOLCALL_TYPE_RE = /"type"\s*:\s*"toolCall"/g;
+const TEXT_TYPE_RE = /"type"\s*:\s*"text"/;
+const STOP_ERR_RE = /"stopReason"\s*:\s*"(error|aborted|length)"/;
+
+function countAssistantEntry(line, parse) {
+  // 普通助手行直接 JSON.parse 精确计数；超大异常行用正则兜底，避免内存峰值
+  if (line.length < 2 * 1024 * 1024) {
+    const e = parse();
+    if (e?.message) {
+      const m = e.message;
+      const content = m.content;
+      const hasText = typeof content === 'string'
+        ? !!content.trim()
+        : Array.isArray(content) && content.some((b) => b?.type === 'text' && !!(b.text || '').trim());
+      const isErrOrAbort = !!(m.stopReason && m.stopReason !== 'stop' && m.stopReason !== 'toolUse');
+      const toolCalls = Array.isArray(content) ? content.filter((b) => b?.type === 'toolCall').length : 0;
+      return { hasReply: hasText || isErrOrAbort, toolCalls };
+    }
+  }
+  const s = line.toString('utf8');
+  const toolCalls = (s.match(TOOLCALL_TYPE_RE) || []).length;
+  const hasReply = TEXT_TYPE_RE.test(s) || STOP_ERR_RE.test(s);
+  return { hasReply, toolCalls };
+}
 
 /** 处理一行（Buffer）。只看开头判断类型，需要内容时才完整解析 */
 function scanLine(line, body) {
@@ -130,12 +154,27 @@ function scanLine(line, body) {
   } else if (type === 'thinking_level_change') {
     const e = parse();
     if (e?.thinkingLevel) body.thinkingLevel = e.thinkingLevel;
+  } else if (type === 'compaction') {
+    body.otherEntries = (body.otherEntries || 0) + 1;
+    body.messages++;
+  } else if (type === 'branch_summary') {
+    const e = parse();
+    if (e?.summary) {
+      body.otherEntries = (body.otherEntries || 0) + 1;
+      body.messages++;
+    }
+  } else if (type === 'custom_message') {
+    const e = parse();
+    if (e && e.display !== false) {
+      body.otherEntries = (body.otherEntries || 0) + 1;
+      body.messages++;
+    }
   } else if (type === 'message') {
     let role = ROLE_RE.exec(head)?.[1];
     if (!role) role = parse()?.message?.role;
-    if (role === 'user' || role === 'assistant') body.messages++;
     if (role === 'user') {
       body.userMessages = (body.userMessages || 0) + 1;
+      body.messages++;
       if (!body.firstUser) {
         const e = parse();
         if (e) body.firstUser = titleOf(textOf(e.message?.content)).slice(0, 200);
@@ -144,6 +183,18 @@ function scanLine(line, body) {
       const tail = line.length > 800 ? line.subarray(line.length - 800).toString('utf8') : head;
       const m = MODEL_RE.exec(tail)?.[1] || MODEL_RE.exec(head)?.[1];
       if (m) body.model = m;
+      const { hasReply, toolCalls } = countAssistantEntry(line, parse);
+      if (hasReply) {
+        body.assistantMessages = (body.assistantMessages || 0) + 1;
+        body.messages++;
+      }
+      if (toolCalls > 0) {
+        body.toolCalls = (body.toolCalls || 0) + toolCalls;
+        body.messages += toolCalls;
+      }
+    } else if (role === 'bashExecution') {
+      body.otherEntries = (body.otherEntries || 0) + 1;
+      body.messages++;
     }
   }
 }
@@ -151,7 +202,9 @@ function scanLine(line, body) {
 const CHUNK = 4 * 1024 * 1024;
 /** 从 body.offset 开始往后扫，扫到最后一个完整的行为止 */
 async function scanBody(file, size, prev) {
-  const body = prev ? { ...prev } : { offset: 0, name: null, firstUser: '', messages: 0, userMessages: 0, model: null, thinkingLevel: null };
+  const body = prev
+    ? { ...prev }
+    : { offset: 0, name: null, firstUser: '', messages: 0, userMessages: 0, assistantMessages: 0, toolCalls: 0, otherEntries: 0, model: null, thinkingLevel: null };
   const fh = await fs.open(file, 'r');
   try {
     let pos = body.offset;
@@ -212,7 +265,7 @@ async function getEntry(file, deep) {
 }
 
 function toInfo(file, e) {
-  const b = e.body || { name: null, firstUser: '', messages: 0, userMessages: 0, model: null, thinkingLevel: null };
+  const b = e.body || { name: null, firstUser: '', messages: 0, userMessages: 0, assistantMessages: 0, toolCalls: 0, otherEntries: 0, model: null, thinkingLevel: null };
   return {
     file,
     id: e.head.id,
@@ -223,6 +276,9 @@ function toInfo(file, e) {
     title: b.name || b.firstUser || '(空会话)',
     messages: b.messages,
     userMessages: b.userMessages || 0,
+    assistantMessages: b.assistantMessages || 0,
+    toolCalls: b.toolCalls || 0,
+    otherEntries: b.otherEntries || 0,
     model: b.model || null,
     thinkingLevel: b.thinkingLevel || null,
     size: e.size || 0,
@@ -462,11 +518,11 @@ export async function readSessionSnapshot(file) {
         const m = e.message;
         messages.push({ ...m, ...(m.content == null && m.role !== 'system' ? { content: [] } : {}), _entryId: e.id });
       } else if (e.type === 'custom_message') {
-        messages.push({ role: 'custom', customType: e.customType, content: e.content ?? [], display: e.display, details: e.details, timestamp: ts(e.timestamp) });
+        messages.push({ role: 'custom', customType: e.customType, content: e.content ?? [], display: e.display, details: e.details, timestamp: ts(e.timestamp), _entryId: e.id });
       } else if (e.type === 'branch_summary' && e.summary) {
-        messages.push({ role: 'branchSummary', summary: e.summary, fromId: e.fromId, timestamp: ts(e.timestamp) });
+        messages.push({ role: 'branchSummary', summary: e.summary, fromId: e.fromId, timestamp: ts(e.timestamp), _entryId: e.id });
       } else if (e.type === 'compaction') {
-        messages.push({ role: 'compactionSummary', summary: e.summary, tokensBefore: e.tokensBefore, timestamp: ts(e.timestamp) });
+        messages.push({ role: 'compactionSummary', summary: e.summary, tokensBefore: e.tokensBefore, timestamp: ts(e.timestamp), _entryId: e.id });
       }
     }
 

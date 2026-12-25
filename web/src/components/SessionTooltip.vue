@@ -20,10 +20,15 @@ function fmtDate(iso) {
 
 function turnsText(s) {
   if (s.unsaved) return '未保存的新对话';
-  const parts = [];
-  if (s.userMessages) parts.push(`${s.userMessages} 轮对话`);
-  if (s.messages != null) parts.push(`${s.messages} 条消息`);
-  return parts.join(' · ');
+  const detail = [];
+  if (s.userMessages) detail.push(`${s.userMessages} 轮提问`);
+  if (s.assistantMessages) detail.push(`${s.assistantMessages} 条回复`);
+  if (s.toolCalls) detail.push(`${s.toolCalls} 次工具`);
+  if (s.otherEntries) detail.push(`${s.otherEntries} 条其他`);
+  if (detail.length) {
+    return s.messages != null ? `${detail.join(' · ')}（共 ${s.messages} 条）` : detail.join(' · ');
+  }
+  return s.messages != null ? `共 ${s.messages} 条` : '';
 }
 
 function modelText(s) {
