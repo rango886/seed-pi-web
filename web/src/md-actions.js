@@ -2,7 +2,7 @@
 // 对话、文件预览、系统消息都是同一套 HTML，所以统一挂在 document 上委托处理，
 // 不用每个组件各写一遍（以前文件预览里的“复制”按钮就是因为没人接而点了没反应）
 import { http } from './api.js';
-import { S, openFile, openPicker, toast } from './store.js';
+import { S, openFile, openPicker, toast, setRouteAnchor, buildShareUrl } from './store.js';
 import { toolPath, normPath, isAbsPath, joinPath } from './util.js';
 
 /** 这个会话里模型用工具（read/edit/write…）碰过的文件，统一成 normPath 的样子 */
@@ -69,9 +69,25 @@ function copyCode(btn) {
   });
 }
 
+function copyHeadingLink(btn) {
+  const slug = btn.dataset.headingAnchor;
+  const entryId = btn.closest('[data-entry]')?.dataset?.entry || null;
+  if (!slug || !entryId) return;
+  setRouteAnchor({ entryId, heading: slug }, { push: false });
+  const url = buildShareUrl({ entryId, heading: slug });
+  navigator.clipboard?.writeText(url).then(() => toast('已复制章节链接', 'success', 1500)).catch(() => toast('复制失败', 'error'));
+}
+
 export function startMdActions() {
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0) return;
+    const anchorBtn = e.target.closest?.('.md [data-heading-anchor]');
+    if (anchorBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      copyHeadingLink(anchorBtn);
+      return;
+    }
     const a = e.target.closest?.('a[data-file]');
     if (a) {
       e.preventDefault();

@@ -77,7 +77,7 @@ test('startup initializes a persistent random token without changing other confi
   const f = await fixture(t);
   assert.equal(await f.run('console.log(JSON.stringify(c.loadConfig({}).token))'), '');
   await assert.rejects(fs.stat(f.file), { code: 'ENOENT' });
-  await fs.writeFile(f.file, JSON.stringify({ port: 9123, idleMinutes: 17, custom: 'keep', token: '' }));
+  await fs.writeFile(f.file, JSON.stringify({ port: 9123, idleMinutes: 17, custom: 'keep' }));
   const first = await f.run('console.log(JSON.stringify(c.ensureToken(c.loadConfig({}))))');
   assert.match(first.token, /^[A-Za-z0-9_-]{32}$/);
   assert.equal(first.port, 9123);
@@ -90,6 +90,36 @@ test('startup initializes a persistent random token without changing other confi
   assert.match(second, /^[A-Za-z0-9_-]{32}$/);
   assert.notEqual(second, first.token);
   assert.equal((await f.read()).custom, 'keep');
+});
+
+test('explicit empty token keeps passwordless mode while preserving cross-origin protection', { timeout: 45000 }, async t => {
+  const f = await fixture(t);
+  await fs.writeFile(f.file, JSON.stringify({ port: 9123, token: '' }));
+  const cfg = await f.run('console.log(JSON.stringify(c.ensureToken(c.loadConfig({}))))');
+  assert.equal(cfg.token, '', 'manual empty token must not be overwritten with a random token');
+  assert.deepEqual(await f.read(), { port: 9123, token: '' });
+
+  // CLI token set "" also sets passwordless mode and prints status cleanly
+  await f.cli('token', 'gen');
+  assert.ok((await f.read()).token.length > 0);
+  assert.match(await f.cli('token', 'set', ''), /无密码模式/);
+  assert.equal((await f.read()).token, '');
+  assert.match(await f.cli('token'), /无密码模式/);
+
+  // Real server startup with empty token allows tokenless HTTP & WS requests, still rejects cross-origin
+  f.env.PORT = String(await freePort());
+  const url = `http://127.0.0.1:${f.env.PORT}`;
+  try {
+    const out = await f.cli('start');
+    assert.ok(out.includes(url + '/'), 'startup URL omits ?token= in passwordless mode');
+    assert.ok(!out.includes('?token='), 'startup URL should not include token query when empty');
+    assert.equal((await f.read()).token, '', 'starting server keeps token empty');
+    assert.equal((await fetch(url + '/api/ping')).status, 200);
+    assert.equal((await fetch(url + '/api/ping', { headers: { origin: 'http://evil.invalid' } })).status, 403);
+    assert.equal(await websocketStatus(url.replace(/^http/, 'ws') + '/ws'), 101);
+  } finally {
+    await f.cli('stop');
+  }
 });
 
 test('configured, environment and command-line tokens are preserved and do not overwrite saved settings', async t => {

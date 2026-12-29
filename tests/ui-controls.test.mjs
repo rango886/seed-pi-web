@@ -548,6 +548,7 @@ test('assistant text blocks expose per-block hover copy-markdown actions and inl
         conversationNodes: vue.computed(() => new Map()),
         branchDisabled: vue.ref(false),
         toast(text, kind) { toasts.push([text, kind]); },
+        setRouteAnchor() {}, buildShareUrl: () => '',
       },
       '../api.js': { rawUrl: String },
       '../util.js': {

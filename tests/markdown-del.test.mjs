@@ -24,6 +24,7 @@ async function loadRenderMarkdown() {
   const util = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'), { context });
   await util.link(async (name) => {
     if (name === './api.js') return synthetic({ rawUrl: (p) => `/api/fs/raw?path=${encodeURIComponent(p)}` });
+    if (name === './url-route.js') return synthetic(await import('../web/src/url-route.js'));
     if (name === 'dompurify') return synthetic({ default: { addHook: noop, sanitize: (html) => html } });
     return synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name));
   });

@@ -258,7 +258,7 @@ test('ChatOutline defaults to no-tools, switches across no-tools/user/all, filte
     props: { scroller: sc },
     storage,
     imports: {
-      '../store.js': { S },
+      '../store.js': { S, setRouteAnchor() {}, buildShareUrl: () => '', toast() {} },
       '../util.js': {
         textOf: (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : ''),
         splitAttachments: (text) => ({ text, attachments: [] }),

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue';
-import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, branchDisabled, toast } from '../store.js';
+import { S, openFile, beginEdit, forkMessage, switchVersion, conversationNodes, branchDisabled, toast, setRouteAnchor, buildShareUrl } from '../store.js';
 import { rawUrl } from '../api.js';
 import { renderMarkdown, textOf, imagesOf, imageSrc, stripAnsi, fmtTokens, splitAttachments } from '../util.js';
 import { vMarkdownHtml } from '../markdown-html.js';
@@ -106,6 +106,13 @@ async function copyMarkdown(text, i) {
     copied.value = next;
   }, 1200));
 }
+async function copyMessageLink() {
+  const entryId = props.m._entryId;
+  if (!entryId || !buildShareUrl) return;
+  setRouteAnchor?.({ entryId }, { push: false });
+  if (!(await writeClipboard(buildShareUrl({ entryId })))) return toast('复制失败', 'error');
+  toast('已复制消息链接', 'success', 1500);
+}
 </script>
 
 <template>
@@ -144,6 +151,7 @@ async function copyMarkdown(text, i) {
         <span class="hover-actions">
           <span v-if="time" class="meta">{{ time }}</span>
           <template v-if="m._entryId && !S.detached">
+            <button type="button" title="复制消息链接" aria-label="复制消息链接" @click="copyMessageLink()"><Icon name="link" :size="15" /></button>
             <button type="button" :disabled="branchDisabled" title="修改并在当前会话创建新分支" aria-label="修改消息" @click="beginEdit(m)"><Icon name="edit" :size="15" /></button>
             <button type="button" :disabled="branchDisabled" title="从此处分叉为新会话" aria-label="分叉为新会话" @click="forkMessage(m)"><Icon name="fork" :size="15" /></button>
           </template>
@@ -174,6 +182,15 @@ async function copyMarkdown(text, i) {
               @click="copyMarkdown(b.text, i)"
             >
               <Icon :name="copied[i] ? 'check' : 'copy'" :size="15" />
+            </button>
+            <button
+              v-if="m._entryId && i === lastCopyableIndex"
+              type="button"
+              title="复制消息链接"
+              aria-label="复制消息链接"
+              @click="copyMessageLink()"
+            >
+              <Icon name="link" :size="15" />
             </button>
             <span v-if="meta && i === lastCopyableIndex" class="meta">{{ meta }}</span>
           </div>

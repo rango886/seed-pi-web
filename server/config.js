@@ -55,17 +55,24 @@ export function loadConfig(env = process.env) {
   return cfg;
 }
 
-/** 只在启动时初始化：没设置 token 就生成并保存，后续启动和 CLI 查询复用。 */
-export function ensureToken(cfg) {
-  if (cfg.token) return cfg;
+/** 只在首次启动（或未配置 token 键）时生成并保存随机 token；手动设为 "" 则保持无密码模式。 */
+export function ensureToken(cfg, { explicitToken = false } = {}) {
+  if (cfg.token || explicitToken) return cfg;
+  const file = readFileConfig();
+  if (Object.prototype.hasOwnProperty.call(file, 'token') && file.token === '') {
+    return { ...cfg, token: '' };
+  }
   const token = randomBytes(24).toString('base64url');
-  writeFileConfig({ ...readFileConfig(), token });
+  writeFileConfig({ ...file, token });
   return { ...cfg, token };
 }
 
 /** 把配置转成环境变量（后端和它起的子进程都从环境变量读） */
 export function applyToEnv(cfg, env = process.env) {
-  for (const [k, [envName]] of Object.entries(KEYS)) if (cfg[k] !== '' && cfg[k] !== undefined) env[envName] = String(cfg[k]);
+  for (const [k, [envName]] of Object.entries(KEYS)) {
+    if (cfg[k] !== '' && cfg[k] !== undefined) env[envName] = String(cfg[k]);
+    else if (k === 'token' && cfg[k] === '') env[envName] = '';
+  }
   return env;
 }
 

@@ -12,7 +12,7 @@ import { WebSocketServer } from 'ws';
 import { PiAgent, EXTRA_ARGS } from './pi-agent.js';
 import { readResourcePreview } from './resources.js';
 import { modelModules, readModelCatalog } from './models.js';
-import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, invalidateSnapshot, agentDir } from './sessions.js';
+import { listSessions, recentDirs, sessionRoots, sessionCwds, isInside, samePath, readSessionSnapshot, invalidateSnapshot, findSessionById, agentDir } from './sessions.js';
 import { createSessionSearch } from './session-search.js';
 import { createTempDir, cleanupTempDirs, listHas } from './temp-dirs.js';
 import { createFavorites, registerFavorites } from './favorites.js';
@@ -29,12 +29,12 @@ import { getPsdPreview, readPsdDimensions } from './psd-preview.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8787);
-const TOKEN = process.env.SEED_PI_WEB_TOKEN;
+const TOKEN = process.env.SEED_PI_WEB_TOKEN || '';
 const IDLE_MINUTES = Number(process.env.SEED_PI_WEB_IDLE_MINUTES || 30);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '..', 'dist');
 
-// ---------- 安全：token / Origin 校验（启动时保证 token 已初始化） ----------
+// ---------- 安全：token / Origin 校验（token 为空时允许无密码访问，仍保留跨站 Origin 防护） ----------
 function checkRequest(req) {
   const url = new URL(req.url, 'http://x');
   const host = req.headers.host || '';
@@ -46,8 +46,9 @@ function checkRequest(req) {
       return false;
     }
   }
+  if (!TOKEN) return true;
   const t = req.headers['x-seed-pi-web-token'] || url.searchParams.get('token');
-  return !!TOKEN && t === TOKEN;
+  return t === TOKEN;
 }
 
 // ---------- pi 进程管理：一个会话文件对应一个 pi 进程 ----------
@@ -247,8 +248,23 @@ async function openSession(file) {
   if (!cwd) throw new Error('无法读取会话文件');
   // 会话原来的目录已经不存在了（删了、外置盘拔了）：不报错，交给前端只读打开
   const dirOk = (await fsp.stat(cwd).catch(() => null))?.isDirectory();
-  if (!dirOk) return { detached: { file, cwd, messages: (await readSessionSnapshot(file)).messages } };
+  if (!dirOk) {
+    const snap = await readSessionSnapshot(file);
+    return { detached: { file, cwd, sessionId: snap.state?.sessionId || null, messages: snap.messages } };
+  }
   return lazyView(cwd, file);
+}
+
+/** 按 sessionId 找到对应进程或会话文件并打开 */
+async function openSessionById(id) {
+  const target = String(id || '').trim();
+  if (!target) throw new Error('缺少会话 ID');
+  const live = [...agents.values()].find((a) => a.alive && a.sessionId === target && (!a.sessionFile || !deleting.has(fileKey(a.sessionFile))));
+  if (live) return live;
+  const extra = [...agents.values()].map((a) => (a.sessionFile ? path.dirname(a.sessionFile) : null)).filter(Boolean);
+  const file = await findSessionById(target, { roots: await sessionRoots(extra) });
+  if (!file) throw new Error('找不到对应会话');
+  return openSession(file);
 }
 
 /** 打开一个目录：优先上次在这个目录用的会话，其次这个目录里最近用过的进程，都没有就开新会话 */
@@ -866,10 +882,10 @@ wss.on('connection', (ws, req) => {
       const seq = ++ws.navSeq;
       return present(await openDir(path.resolve(cwd), sessionFile), ctx, seq);
     },
-    // 没有进程的会话只读文件；目录不存在的只读显示（detached）
-    async open_session({ file }, ctx) {
+    // 没有进程的会话只读文件；目录不存在的只读显示（detached）；也支持按 sessionId 打开
+    async open_session({ file, id }, ctx) {
       const seq = ++ws.navSeq;
-      return present(await openSession(file), ctx, seq);
+      return present(id && !file ? await openSessionById(id) : await openSession(file), ctx, seq);
     },
     // 新会话：先不起进程，原来的会话不受影响
     async create_session({ cwd }, ctx) {
@@ -1059,7 +1075,8 @@ server.listen(PORT, HOST, () => {
     fs.writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, port: PORT, host: HOST, startedAt: STARTED_AT }, null, 2));
   } catch {}
   const displayHost = HOST === '0.0.0.0' || HOST === '::' ? 'localhost' : HOST.includes(':') ? `[${HOST}]` : HOST;
-  console.log(`seed-pi-web 已启动：http://${displayHost}:${PORT}/?token=${encodeURIComponent(TOKEN)}`);
+  const suffix = TOKEN ? `/?token=${encodeURIComponent(TOKEN)}` : '/';
+  console.log(`seed-pi-web 已启动：http://${displayHost}:${PORT}${suffix}`);
 });
 
 let shuttingDown = false;

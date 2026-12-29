@@ -1,7 +1,7 @@
 <script setup>
-// 顶栏右侧的用量状态：格式照搬 pi 终端底栏
+// 顶栏右侧的用量状态：简短中文展示，点击统一查看会话详情（不触发压缩）
 import { computed } from 'vue';
-import { S, compact, showSessionInfo, contextUsage } from '../store.js';
+import { S, showSessionInfo, contextUsage } from '../store.js';
 
 const ctx = contextUsage;
 const ctxEmpty = computed(() => (S.stats?.contextEstimate ? '模型窗口未知，无法计算占比' : '暂无可用用量数据'));
@@ -20,33 +20,27 @@ const items = computed(() => {
   if (!s) return [];
   const t = s.tokens || {};
   const out = [];
-  if (t.input) out.push({ text: `↑${piTok(t.input)}`, cls: 'p3', title: `累计「没命中缓存」的输入 ${t.input} tokens（整个会话，所有分支）\n命中缓存的那部分算在 R 里，两者加起来才是总输入` });
-  if (t.output) out.push({ text: `↓${piTok(t.output)}`, cls: 'p3', title: `累计输出 ${t.output} tokens` });
-  if (t.cacheRead) out.push({ text: `R${piTok(t.cacheRead)}`, cls: 'p3', title: `累计缓存读 ${t.cacheRead} tokens` });
-  if (t.cacheWrite) out.push({ text: `W${piTok(t.cacheWrite)}`, cls: 'p3', title: `累计缓存写 ${t.cacheWrite} tokens` });
+  if (t.input) out.push({ text: `入${piTok(t.input)}`, cls: 'p3', title: `累计未命中缓存的输入 ${t.input} tokens（整个会话，所有分支）\n命中缓存的部分计入「读」，两者相加才是总输入` });
+  if (t.output) out.push({ text: `出${piTok(t.output)}`, cls: 'p3', title: `累计输出 ${t.output} tokens` });
+  if (t.cacheRead) out.push({ text: `读${piTok(t.cacheRead)}`, cls: 'p3', title: `累计缓存读 ${t.cacheRead} tokens` });
+  if (t.cacheWrite) out.push({ text: `写${piTok(t.cacheWrite)}`, cls: 'p3', title: `累计缓存写 ${t.cacheWrite} tokens` });
   const hit = latestCacheHit.value ?? s.latestCacheHitRate;
-  if ((t.cacheRead > 0 || t.cacheWrite > 0) && hit != null) out.push({ text: `CH${hit.toFixed(1)}%`, cls: 'p2', title: '最近一次请求的缓存命中率：缓存读 ÷ 这次请求的全部输入' });
-  if (s.cost) out.push({ text: `$${s.cost.toFixed(3)}`, cls: 'p1', title: '整个会话累计花费（所有分支），点击查看会话详情', run: showSessionInfo });
+  if ((t.cacheRead > 0 || t.cacheWrite > 0) && hit != null) out.push({ text: `命中${hit.toFixed(1)}%`, cls: 'p2', title: '最近一次请求的缓存命中率：缓存读 ÷ 该次请求的全部输入' });
+  if (s.cost) out.push({ text: `费$${s.cost.toFixed(3)}`, cls: 'p1', title: '整个会话累计花费（所有分支），点击查看会话详情' });
   const win = ctx.value?.contextWindow ?? S.state?.model?.contextWindow ?? 0;
   const p = ctx.value?.percent;
   out.push({
-    text: `${Number.isFinite(p) ? p.toFixed(1) + '%' : '?'}/${piTok(win)}`,
+    text: `上下文${Number.isFinite(p) ? p.toFixed(1) + '%' : '?'}/${piTok(win)}`,
     cls: p > 90 ? 'danger' : p > 70 ? 'warn' : '',
-    title: ctx.value?.tokens != null ? `当前上下文 ${ctx.value.tokens} / ${win} tokens，点击压缩` : ctxEmpty.value,
-    run: compact,
+    title: ctx.value?.tokens != null ? `当前上下文 ${ctx.value.tokens} / ${win} tokens，点击查看会话详情` : `${ctxEmpty.value}，点击查看会话详情`,
   });
   return out;
 });
-function onItemClick(it, e) {
-  if (!it.run) return;
-  e.stopPropagation();
-  it.run();
-}
 </script>
 
 <template>
   <div v-if="items.length" class="tstat" title="点击查看会话详情" @click="showSessionInfo()">
-    <span v-for="(it, i) in items" :key="i" class="it" :class="[it.cls, { click: !!it.run }]" :title="it.title" @click="onItemClick(it, $event)">{{ it.text }}</span>
+    <span v-for="(it, i) in items" :key="i" class="it" :class="it.cls" :title="it.title">{{ it.text }}</span>
   </div>
 </template>
 
@@ -70,7 +64,7 @@ function onItemClick(it, e) {
 .tstat:hover .it { color: var(--text); }
 .it.warn, .tstat:hover .it.warn { color: var(--warn); }
 .it.danger, .tstat:hover .it.danger { color: var(--err); }
-@container topbar (max-width: 820px) { .p3 { display: none; } }
-@container topbar (max-width: 640px) { .p2 { display: none; } }
-@container topbar (max-width: 480px) { .p1 { display: none; } }
+@container topbar (max-width: 920px) { .p3 { display: none; } }
+@container topbar (max-width: 720px) { .p2 { display: none; } }
+@container topbar (max-width: 520px) { .p1 { display: none; } }
 </style>

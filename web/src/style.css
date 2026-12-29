@@ -760,6 +760,33 @@ img.lazy-loaded { opacity: 1; animation: none; }
 .md a.file-link:has(> code):hover { text-decoration: underline solid var(--text-2); text-underline-offset: 3px; }
 .md a.file-link > code { color: var(--text); }
 
+/* 章节标题悬停锚点按钮（仅对话消息内显示） */
+.md :is(h1, h2, h3, h4, h5, h6) .md-h-anchor {
+  display: none;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.85em;
+  cursor: pointer;
+  opacity: 0;
+  vertical-align: baseline;
+  transition: opacity 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.msg[data-entry] .md :is(h1, h2, h3, h4, h5, h6) .md-h-anchor { display: inline-block; }
+.msg[data-entry] .md :is(h1, h2, h3, h4, h5, h6):hover .md-h-anchor,
+.msg[data-entry] .md :is(h1, h2, h3, h4, h5, h6) .md-h-anchor:focus-visible { opacity: 1; }
+.msg[data-entry] .md :is(h1, h2, h3, h4, h5, h6) .md-h-anchor:hover { color: var(--text); background: var(--hover); }
+.md :is(h1, h2, h3, h4, h5, h6).flash {
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--active-pill) 85%, transparent);
+  transition: background 0.3s ease;
+}
+
 /* ---- highlight.js ---- */
 .hljs { color: var(--text); background: none; }
 .hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }

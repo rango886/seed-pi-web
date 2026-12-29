@@ -29,7 +29,7 @@ const HELP = `${APP} ${PKG.version}
   ${APP} logs [-f]       看后台日志（-f 持续跟踪）
 
   ${APP} token           显示 token
-  ${APP} token set <值>  设置 token
+  ${APP} token set <值>  设置 token（传 "" 表示无密码模式）
   ${APP} token gen       随机生成一个 token
   ${APP} token clear     清除配置，下次启动自动生成
 
@@ -155,22 +155,24 @@ function startOptions(argv) {
   const cfg = loadConfig();
   if (values.port) cfg.port = parseValue('port', values.port);
   if (values.host) cfg.host = values.host;
-  if (values.token !== undefined) cfg.token = values.token;
-  return { cfg, foreground: values.foreground, open: values.open };
+  const explicitToken = values.token !== undefined;
+  if (explicitToken) cfg.token = values.token;
+  return { cfg, explicitToken, foreground: values.foreground, open: values.open };
 }
 
 async function start(argv) {
-  const { cfg: requestedCfg, foreground, open } = startOptions(argv);
+  const { cfg: requestedCfg, explicitToken, foreground, open } = startOptions(argv);
   const running = await probe();
   if (running) {
     console.log(`已经在运行了（pid ${running.pid}）：${urlOf({ ...requestedCfg, ...running.cfg })}`);
     return;
   }
-  const cfg = ensureToken(requestedCfg);
+  const cfg = ensureToken(requestedCfg, { explicitToken });
   if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) console.warn('提示：前端还没构建（dist/ 不存在），先在项目里运行 npm run build');
 
   if (foreground) {
     applyToEnv(cfg);
+    if (explicitToken) process.env.SEED_PI_WEB_TOKEN_EXPLICIT = '1';
     if (open) setTimeout(() => openBrowser(urlOf(cfg)), 800);
     await import(pathToFileURL(SERVER).href);
     return;
@@ -179,9 +181,11 @@ async function start(argv) {
   fs.mkdirSync(HOME_DIR, { recursive: true });
   const log = fs.openSync(LOG_FILE, 'a');
   fs.writeSync(log, `\n===== ${new Date().toLocaleString()} 启动 =====\n`);
+  const childEnv = applyToEnv(cfg, { ...process.env });
+  if (explicitToken) childEnv.SEED_PI_WEB_TOKEN_EXPLICIT = '1';
   const child = spawn(process.execPath, [SERVER], {
     cwd: process.cwd(),
-    env: applyToEnv(cfg, { ...process.env }),
+    env: childEnv,
     stdio: ['ignore', log, log],
     detached: true,
     windowsHide: true,
@@ -267,13 +271,18 @@ async function token([sub, value]) {
   const file = readFileConfig();
   if (!sub) {
     const cfg = loadConfig();
-    if (!cfg.token) return console.log('尚未设置 token，下次启动时会自动生成');
+    if (!cfg.token) {
+      if (Object.prototype.hasOwnProperty.call(file, 'token') && file.token === '') {
+        return console.log('当前为无密码模式（token 已设为空）');
+      }
+      return console.log('尚未设置 token，下次启动时会自动生成');
+    }
     console.log(cfg.token);
     if (process.env.SEED_PI_WEB_TOKEN) console.log('（来自环境变量 SEED_PI_WEB_TOKEN）');
     return;
   }
   if (sub === 'set') {
-    if (!value) throw new Error(`用法：${APP} token set <值>`);
+    if (value === undefined) throw new Error(`用法：${APP} token set <值>`);
     file.token = value;
   } else if (sub === 'gen') {
     file.token = crypto.randomBytes(18).toString('base64url');
@@ -281,7 +290,13 @@ async function token([sub, value]) {
     delete file.token;
   } else throw new Error(`未知的子命令 token ${sub}`);
   writeFileConfig(file);
-  console.log(file.token ? `token 已设为：${file.token}` : 'token 配置已清除，下次启动时会自动生成');
+  console.log(
+    file.token
+      ? `token 已设为：${file.token}`
+      : Object.prototype.hasOwnProperty.call(file, 'token')
+        ? '已设为无密码模式（token 为空）'
+        : 'token 配置已清除，下次启动时会自动生成',
+  );
   await hintRestart();
 }
 

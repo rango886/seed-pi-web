@@ -621,6 +621,32 @@ export async function sessionCwds(roots) {
   return cwds;
 }
 
+export async function findSessionById(id, { roots }) {
+  const target = String(id || '').trim();
+  if (!target) return null;
+  // 先查内存缓存，命中且文件还在就直接返回，避免扫盘
+  for (const [file, e] of cache.entries()) {
+    if (e?.head?.id !== target) continue;
+    try {
+      await fs.access(file);
+      return file;
+    } catch {
+      cache.delete(file);
+      scheduleSave();
+    }
+  }
+  const files = await allFiles(roots);
+  let matched = null;
+  await mapLimit(files, 32, async (f) => {
+    if (matched) return;
+    try {
+      const e = await getEntry(f, false);
+      if (e?.head?.id === target) matched = f;
+    } catch {}
+  });
+  return matched;
+}
+
 export function isInside(file, roots) {
   const f = path.resolve(file);
   return roots.some((r) => {

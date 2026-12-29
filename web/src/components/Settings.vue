@@ -1,6 +1,6 @@
 <script setup>
-import { ref, watch, nextTick } from 'vue';
-import { UI, DEFAULTS, FONT_PRESETS, MONO_PRESETS, view, resetSettings } from '../settings.js';
+import { computed, ref, watch, nextTick } from 'vue';
+import { UI, DEFAULTS, FONT_PRESETS, MONO_PRESETS, FAVICON_BG_PRESETS, normalizeHexColor, buildFaviconDataUrl, view, resetSettings } from '../settings.js';
 import { toast, readBackup, restoreBackup } from '../store.js';
 import { DISPLAY_MODES } from '../block-display.js';
 import { flushPrefs, freezePrefs } from '../prefs.js';
@@ -71,6 +71,25 @@ const fontFields = [
   { key: 'chatFont', label: '聊天字体', presets: FONT_PRESETS },
   { key: 'codeFont', label: '代码／终端等宽字体', presets: MONO_PRESETS },
 ];
+const faviconBg = computed(() => normalizeHexColor(UI.faviconBg));
+const faviconPreview = computed(() => buildFaviconDataUrl(faviconBg.value));
+const isFaviconPreset = computed(() => FAVICON_BG_PRESETS.some((p) => p.value === faviconBg.value));
+const faviconHexInput = ref(faviconBg.value);
+watch(faviconBg, (v) => { faviconHexInput.value = v; });
+function onFaviconColorInput(e) {
+  UI.faviconBg = normalizeHexColor(e.target.value);
+}
+function commitFaviconHex() {
+  const raw = faviconHexInput.value.trim();
+  const withHash = raw.startsWith('#') ? raw : `#${raw}`;
+  const normalized = normalizeHexColor(withHash, '');
+  if (normalized) {
+    UI.faviconBg = normalized;
+    faviconHexInput.value = normalized;
+  } else {
+    faviconHexInput.value = faviconBg.value;
+  }
+}
 const isPreset = (v, field) => (field.key === 'chatFont' && v === '') || field.presets.some((f) => f.value === v);
 const fontCustom = ref(Object.fromEntries(fontFields.map((field) => [field.key, !isPreset(UI[field.key], field)])));
 function onFontPick(e, field) {
@@ -133,6 +152,42 @@ const layoutSliders = [
                 <span class="label">深浅色</span>
                 <div class="seg">
                   <button v-for="[v, l] in [['light', '浅色'], ['dark', '深色'], ['auto', '跟随系统']]" :key="v" :class="{ on: UI.theme === v }" @click="UI.theme = v">{{ l }}</button>
+                </div>
+              </div>
+              <div class="item col">
+                <div class="fav-head">
+                  <span class="label">网页图标背景色</span>
+                  <img :src="faviconPreview" alt="网页图标预览" class="fav-preview" />
+                </div>
+                <div class="fav-row" role="group" aria-label="网页图标背景色">
+                  <button
+                    v-for="p in FAVICON_BG_PRESETS"
+                    :key="p.value"
+                    type="button"
+                    class="swatch"
+                    :class="{ on: faviconBg === p.value }"
+                    :style="{ background: p.value }"
+                    :title="p.label"
+                    :aria-label="p.label"
+                    :aria-pressed="faviconBg === p.value"
+                    @click="UI.faviconBg = p.value"
+                  />
+                  <label class="swatch custom" :class="{ on: !isFaviconPreset }" :style="!isFaviconPreset ? { background: faviconBg } : null" title="自定义颜色">
+                    <input type="color" :value="faviconBg" aria-label="自定义网页图标背景色" @input="onFaviconColorInput" />
+                    <span class="custom-mark">+</span>
+                  </label>
+                  <input
+                    v-model="faviconHexInput"
+                    type="text"
+                    class="input mono fav-hex"
+                    maxlength="7"
+                    spellcheck="false"
+                    aria-label="网页图标背景色色值"
+                    placeholder="#ffffff"
+                    @change="commitFaviconHex"
+                    @blur="commitFaviconHex"
+                    @keydown.enter.prevent="commitFaviconHex"
+                  />
                 </div>
               </div>
             </div>
@@ -328,6 +383,50 @@ label.item { cursor: pointer; }
 .seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: calc(var(--r-md) - 2px); cursor: pointer; color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
+
+/* 网页图标背景色：预设色块 + 自定义取色器 + 色值输入 */
+.fav-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fav-preview { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); flex: none; display: block; }
+.fav-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.swatch:hover { transform: scale(1.08); }
+.swatch.on { box-shadow: 0 0 0 2px var(--elev), 0 0 0 4px var(--text); }
+.swatch.custom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: conic-gradient(from 0deg, #e11d48, #d97706, #059669, #0891b2, #2563eb, #7c3aed, #e11d48);
+  overflow: hidden;
+}
+.swatch.custom input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+.swatch.custom .custom-mark {
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.fav-hex { width: 88px; height: 28px; padding: 0 8px; font-size: var(--fs-xs); }
 
 select.input { cursor: pointer; width: 100%; }
 .text-preview { margin-top: 8px; border: 1px solid var(--line-2); border-radius: var(--r-lg); overflow: hidden; }

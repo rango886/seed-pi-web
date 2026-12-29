@@ -1,6 +1,7 @@
 // 全局状态 + 所有动作。组件只负责显示，逻辑都在这里，方便看懂。
 import { reactive, computed, watch, nextTick, markRaw } from 'vue';
 import { connect, call, fire, http, rawUrl, upload, CID } from './api.js';
+import { parseRoute, buildRoute, resolveUrlFileParam, formatAnchor } from './url-route.js';
 import { stripAnsi, joinPath, normPath, isAbsPath, attachKind, baseName, buildAttachmentBlock, splitAttachments, stripAttachments, setAssetBase, levelName, textOf, imagesOf } from './util.js';
 import { view, UI } from './settings.js';
 
@@ -25,7 +26,8 @@ export const S = reactive({
   branchBusy: false,
   edit: null, // unsent inline edit; submission alone moves the pi cursor
   branchJump: null,
-  pendingJump: null, // 全文搜索命中跳转目标：{ entryId, toolCallId, nonce }
+  pendingJump: null, // 全文搜索 / URL 锚点跳转目标：{ entryId, toolCallId, heading, nonce }
+  routeAnchor: null, // 当前地址栏对应的对话锚点（仅在对话 tab 有效）
   branchBack: [],
   tools: {}, // toolCallId -> { status, args, partial, result, durationMs }
   running: false,
@@ -86,6 +88,8 @@ export const contextUsage = computed(() => {
 export const otherAgents = computed(() => S.agents.filter((a) => a.running && a.id !== S.agentId).length);
 // 这个会话正在被别的窗口操作：这里只能看
 export const viewer = computed(() => !!(S.agent?.owner && S.agent.owner !== CID && !S.agentExited));
+// 当前会话的稳定 ID（用于 /sessions/<id> 路由）
+export const currentSessionId = computed(() => S.state?.sessionId || S.agent?.sessionId || S.stats?.sessionId || S.detached?.sessionId || null);
 // 输入框上面那行状态信息有没有东西可显示：顶部栏的状态按钮靠它决定要不要出现
 export const hasStatus = computed(() => !!(S.stats?.tokens || S.stats?.contextUsage || otherAgents.value || Object.keys(S.statusItems).length));
 
@@ -133,17 +137,18 @@ export function openPicker(opts) {
 export const termListeners = new Map();
 
 export function start() {
+  bindRouteEvents();
   connect({
     status: async (ok) => {
       S.connected = ok;
       if (!ok) return;
       try {
         S.info = await http.get('/api/info');
-        // 别的标签页用 ?cwd=...&new=1 打开：只认第一次，之后重连（断线重连）走正常流程
-        const bootCwd = pendingCwd;
-        const bootNew = pendingNew;
-        pendingCwd = null;
-        pendingNew = false;
+        // 首次连接认地址栏（/sessions/<id>、?file=...、?cwd=...&new=1、#anchor），断线重连走正常恢复
+        const initial = bootRoute;
+        bootRoute = null;
+        const bootCwd = initial?.cwd || null;
+        const bootNew = !!initial?.isNew;
         let cwd = bootCwd || S.cwd;
         if (!cwd) {
           const recent = await http.get('/api/recent-dirs').catch(() => []);
@@ -154,12 +159,37 @@ export function start() {
         // 会话列表不依赖 pi 进程，先拉，不用等 pi 启动完
         if (S.cwd) loadSessions();
         try {
-          if (bootNew) await newSessionIn(cwd);
-          // 从别的标签页指定的目录：不恢复当前标签页记着的会话
-          else await openDirRaw(cwd, true, bootCwd ? null : S.agent?.sessionFile || localStorage.getItem('seed-pi-web-session'));
+          if (initial?.sessionId) {
+            const chatAnchor = !initial.file && initial.anchor && (initial.anchor.entryId || initial.anchor.toolCallId) ? initial.anchor : null;
+            S.routeAnchor = chatAnchor;
+            try {
+              await openSessionByIdRaw(initial.sessionId, chatAnchor);
+              if (initial.files.length) await applyRouteFiles(initial);
+              else S.activeTab = 'chat';
+            } catch (e) {
+              toast(`无法打开指定会话（${e.message}），已回到默认目录`, 'warning');
+              S.routeAnchor = null;
+              await openDirRaw(cwd, true, S.agent?.sessionFile || localStorage.getItem('seed-pi-web-session'));
+            }
+          } else if (bootNew) {
+            await newSessionIn(cwd);
+          } else {
+            // 从别的标签页指定的目录：不恢复当前标签页记着的会话
+            await openDirRaw(cwd, true, bootCwd ? null : S.agent?.sessionFile || localStorage.getItem('seed-pi-web-session'));
+            if (initial?.files?.length) await applyRouteFiles(initial);
+            else if (initial?.anchor && (initial.anchor.entryId || initial.anchor.toolCallId)) {
+              S.activeTab = 'chat';
+              S.routeAnchor = initial.anchor;
+              S.pendingJump = makeJump(initial.anchor);
+            }
+          }
         } catch (e) {
           toast(e.message, 'error');
           await openDirRaw(S.info.home, true);
+        } finally {
+          routeReady = true;
+          lastSyncedSessionId = currentSessionId.value;
+          syncUrl({ push: false });
         }
       } catch (e) {
         toast(e.message, 'error');
@@ -169,15 +199,154 @@ export function start() {
   });
 }
 
-// 地址栏上的 ?cwd=<目录>&new=1：新标签页打开某个目录 / 直接在那里开个新会话
-const bootQuery = new URLSearchParams(location.search);
-let pendingCwd = bootQuery.get('cwd');
-let pendingNew = bootQuery.get('new') === '1';
-if (pendingCwd || pendingNew) history.replaceState(null, '', location.pathname);
+// 地址栏上的路由参数（/sessions/<id>、?file=...、?cwd=...&new=1、#anchor）
+let bootRoute = typeof location !== 'undefined' ? parseRoute(location.href) : null;
+let routeReady = false;
+let routeEventsBound = false;
+let navigatingFromHistory = false;
+let lastSyncedSessionId = null;
+
+function makeJump(opts) {
+  if (!opts || (!opts.entryId && !opts.toolCallId)) return null;
+  return {
+    entryId: opts.entryId || null,
+    toolCallId: opts.toolCallId || null,
+    heading: opts.heading || null,
+    nonce: ++pendingJumpSeq,
+  };
+}
+
+/** 按 URL 中的 file 参数打开文件 tab；文件不存在则回退到对话正文并提示 */
+async function applyRouteFiles(route) {
+  if (!route?.files?.length) return;
+  const valid = [];
+  const missing = [];
+  for (let i = 0; i < route.files.length; i++) {
+    const raw = route.files[i];
+    const abs = resolveUrlFileParam(raw, S.cwd, S.info.sep);
+    const st = await http.get('/api/fs/stat', { path: abs }).catch(() => null);
+    if (st?.exists && !st.dir) {
+      valid.push({ raw, path: st.path, isLast: i === route.files.length - 1 });
+    } else {
+      missing.push(raw);
+    }
+  }
+  if (!valid.length) {
+    S.activeTab = 'chat';
+    const target = missing[missing.length - 1] || route.file;
+    toast(`文件「${target}」已不存在，已打开对话正文`, 'warning');
+    if (route.anchor && (route.anchor.entryId || route.anchor.toolCallId)) {
+      S.routeAnchor = route.anchor;
+      S.pendingJump = makeJump(route.anchor);
+    }
+    return;
+  }
+  for (const item of valid) {
+    if (item.isLast && route.diff) {
+      openDiff(item.path, { mode: route.diff, cwd: S.cwd });
+    } else {
+      openFile(item.path, { line: item.isLast ? route.line : 0, background: !item.isLast });
+    }
+  }
+  if (missing.length) {
+    toast(`部分文件已不存在：${missing.join('、')}`, 'warning');
+  }
+}
+
+export function syncUrl({ push = false } = {}) {
+  if (!routeReady || navigatingFromHistory || S.switching || typeof history === 'undefined' || typeof location === 'undefined') return;
+  const sid = currentSessionId.value;
+  let next;
+  const activeFileTab = S.activeTab && S.activeTab !== 'chat' && !termIdOf(S.activeTab)
+    ? S.tabs.find((t) => t.id === S.activeTab)
+    : null;
+  if (activeFileTab) {
+    next = buildRoute({
+      sessionId: sid,
+      file: activeFileTab.path,
+      diff: activeFileTab.diff ? activeFileTab.mode : null,
+      line: activeFileTab.line || 0,
+      cwd: S.cwd,
+    });
+  } else {
+    next = buildRoute({
+      sessionId: sid,
+      anchor: S.activeTab === 'chat' ? S.routeAnchor : null,
+    });
+  }
+  const cur = location.pathname + location.search + location.hash;
+  if (next === cur) return;
+  try {
+    if (push) history.pushState(null, '', next);
+    else history.replaceState(null, '', next);
+  } catch {}
+}
+
+export function setRouteAnchor(anchor, { push = false } = {}) {
+  S.routeAnchor = anchor && (anchor.entryId || anchor.toolCallId)
+    ? { entryId: anchor.entryId || null, toolCallId: anchor.toolCallId || null, heading: anchor.heading || null }
+    : null;
+  syncUrl({ push });
+}
+
+export function buildShareUrl({ entryId = null, toolCallId = null, heading = null, file = null, diff = null, line = 0 } = {}) {
+  const rel = buildRoute({
+    sessionId: currentSessionId.value,
+    file,
+    diff,
+    line,
+    cwd: S.cwd,
+    anchor: !file ? { entryId, toolCallId, heading } : null,
+  });
+  return typeof location !== 'undefined' ? `${location.origin}${rel}` : rel;
+}
+
+async function applyHistoryRoute() {
+  if (!routeReady || !S.connected) return;
+  const r = parseRoute(location.href);
+  navigatingFromHistory = true;
+  try {
+    if (r.sessionId && r.sessionId !== currentSessionId.value) {
+      const chatAnchor = !r.file && r.anchor && (r.anchor.entryId || r.anchor.toolCallId) ? r.anchor : null;
+      S.routeAnchor = chatAnchor;
+      try {
+        await openSessionByIdRaw(r.sessionId, chatAnchor);
+        if (r.files.length) await applyRouteFiles(r);
+        else S.activeTab = 'chat';
+      } catch (e) {
+        toast(`无法打开指定会话（${e.message}）`, 'warning');
+      }
+      lastSyncedSessionId = currentSessionId.value;
+      return;
+    }
+    if (r.files.length) {
+      await applyRouteFiles(r);
+      return;
+    }
+    S.activeTab = 'chat';
+    if (r.anchor && (r.anchor.entryId || r.anchor.toolCallId)) {
+      S.routeAnchor = r.anchor;
+      S.pendingJump = makeJump(r.anchor);
+    } else {
+      S.routeAnchor = null;
+    }
+  } finally {
+    navigatingFromHistory = false;
+    syncUrl({ push: false });
+  }
+}
+
+function bindRouteEvents() {
+  if (routeEventsBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  routeEventsBound = true;
+  window.addEventListener('popstate', () => { applyHistoryRoute(); });
+  window.addEventListener('hashchange', () => { applyHistoryRoute(); });
+}
 
 /** 用新标签页打开某个目录（newSession：到那里直接开新会话）。Ctrl+点击目录选择窗口的主按钮就是这个 */
 export function openInNewTab(cwd, { newSession: atNew = false } = {}) {
   const u = new URL(location.href);
+  u.pathname = '/';
   u.search = '';
   u.hash = '';
   u.searchParams.set('cwd', cwd);
@@ -457,7 +626,7 @@ function openLazy({ cwd, file, messages, state, stats, models, conversation }, {
   viewRevision++;
   S.agentId = null;
   S.lazy = { cwd, file: file || null };
-  S.agent = { id: null, cwd, sessionFile: file || null, sessionName: (keep ? S.state?.sessionName : state?.sessionName) || null, alive: false, saved: !!file, running: false, owner: null, lazy: true };
+  S.agent = { id: null, cwd, sessionFile: file || null, sessionId: (keep ? S.state?.sessionId : (state?.sessionId || stats?.sessionId)) || null, sessionName: (keep ? S.state?.sessionName : state?.sessionName) || null, alive: false, saved: !!file, running: false, owner: null, lazy: true };
   S.agentExited = null;
   S.detached = null;
   S.dialogs = S.dialogs.filter((d) => d._resolve);
@@ -564,16 +733,19 @@ export const openDir = guard(openDirRaw);
 let pendingJumpSeq = 0;
 
 async function openSessionRaw(file, opts = null) {
-  const jump = opts && (opts.entryId || opts.toolCallId)
-    ? { entryId: opts.entryId || null, toolCallId: opts.toolCallId || null, nonce: ++pendingJumpSeq }
-    : null;
+  const jump = makeJump(opts);
   const currentFile = S.agent?.sessionFile || S.lazy?.file || S.detached?.file;
   if (file && currentFile && !S.agentExited && normPath(currentFile) === normPath(file)) {
     S.activeTab = 'chat';
-    if (jump) S.pendingJump = jump;
+    if (jump) {
+      S.routeAnchor = { entryId: jump.entryId, toolCallId: jump.toolCallId, heading: jump.heading };
+      S.pendingJump = jump;
+      syncUrl({ push: false });
+    }
     return;
   }
   S.pendingJump = jump;
+  S.routeAnchor = jump ? { entryId: jump.entryId, toolCallId: jump.toolCallId, heading: jump.heading } : null;
   try {
     await runSwitch(() => call('open_session', { file }));
   } catch (e) {
@@ -582,6 +754,28 @@ async function openSessionRaw(file, opts = null) {
   }
 }
 export const openSession = guard(openSessionRaw);
+
+async function openSessionByIdRaw(id, opts = null) {
+  const jump = makeJump(opts);
+  if (id && currentSessionId.value === id && !S.agentExited) {
+    if (jump) {
+      S.activeTab = 'chat';
+      S.routeAnchor = { entryId: jump.entryId, toolCallId: jump.toolCallId, heading: jump.heading };
+      S.pendingJump = jump;
+      syncUrl({ push: false });
+    }
+    return;
+  }
+  S.pendingJump = jump;
+  S.routeAnchor = jump ? { entryId: jump.entryId, toolCallId: jump.toolCallId, heading: jump.heading } : null;
+  try {
+    await runSwitch(() => call('open_session', { id }));
+  } catch (e) {
+    if (S.pendingJump === jump) S.pendingJump = null;
+    throw e;
+  }
+}
+export const openSessionById = guard(openSessionByIdRaw);
 
 /** 把操作权拿过来（另一个窗口正在用，比如别的电脑上忘了关） */
 export const takeOver = guard(async () => {
@@ -595,12 +789,12 @@ export const takeOver = guard(async () => {
  * 目录已经不存在的历史会话：只读打开，历史照看，想接着聊得先选个新目录
  * （pi 自己不允许加载“记录目录不存在”的会话，所以换目录只会开新会话）
  */
-function openDetached({ file, cwd, messages }) {
+function openDetached({ file, cwd, sessionId = null, messages }) {
   viewRevision++;
   S.agentId = null;
   S.agent = null;
   S.agentExited = null;
-  S.detached = { file, cwd };
+  S.detached = { file, cwd, sessionId };
   S.lazy = null;
   S.state = null;
   S.stats = null;
@@ -1634,6 +1828,24 @@ watch(attKeyOf, (k) => {
   S.activeTab = active;
 });
 watch(() => [S.tabs.map((t) => t.id).join('|'), S.activeTab], saveTabs);
+// 同步地址栏：切换不同会话时 pushState（支持前进/后退），切换激活文件 tab 或新会话落盘时 replaceState
+watch(
+  () => {
+    const tab = S.activeTab && S.activeTab !== 'chat' && !termIdOf(S.activeTab)
+      ? S.tabs.find((t) => t.id === S.activeTab)
+      : null;
+    return [currentSessionId.value, S.switching, S.activeTab, tab?.path || '', tab?.diff ? tab.mode : '', tab?.line || 0];
+  },
+  ([sid, switching]) => {
+    if (!routeReady || switching || navigatingFromHistory) return;
+    const switchedBetweenSessions = !!lastSyncedSessionId && !!sid && lastSyncedSessionId !== sid;
+    if (lastSyncedSessionId !== sid) {
+      if (!S.pendingJump && !navigatingFromHistory && lastSyncedSessionId !== null) S.routeAnchor = null;
+      lastSyncedSessionId = sid;
+    }
+    syncUrl({ push: switchedBetweenSessions });
+  },
+);
 // 切到一个还没读过内容的标签（刚恢复出来的）：现在读
 watch(
   () => S.tabs.find((t) => t.id === S.activeTab),

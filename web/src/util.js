@@ -3,6 +3,7 @@ import DOMPurify from 'dompurify';
 import { rawUrl } from './api.js';
 import { iconSvg } from './icons.js';
 import temml from 'temml';
+import { slugifyHeading } from './url-route.js';
 import { ref } from 'vue';
 import hljs from 'highlight.js/lib/common';
 // common 只带了 36 种常用语言，代码块里翻出来一堆认不出来的（powershell、dockerfile、nginx…），
@@ -131,6 +132,7 @@ export function highlightCode(text, lang) {
 let assetBase = ''; // 消息所属会话的目录（预览文件时是文件所在的目录）
 let parseBase = ''; // 这一次 marked.parse 用的目录。parse 是同步的，用完就还原
 let parseLive = false; // 这一次 parse 的是不是还在流式输出的文字（没写完的图、音视频先别真去画/加载）
+let headingCounts = null; // 这一次 parse 中已出现的标题 slug 计数，重名时追加 -2/-3
 
 /** 告诉 util 现在的“当前目录”，markdown 里的相对图片路径按它来解析 */
 export function setAssetBase(dir) {
@@ -249,6 +251,19 @@ renderer.paragraph = function (token) {
 const renderTable = renderer.table;
 renderer.table = function (token) {
   return `<div class="md-table">${renderTable.call(this, token)}</div>`;
+};
+// 标题生成稳定的章节 slug 和悬停复制链接按钮，支持 URL 锚点直达正文小节
+renderer.heading = function ({ tokens, depth, text }) {
+  const inner = tokens ? this.parser.parseInline(tokens) : escapeHtml(text || '');
+  const base = slugifyHeading(text);
+  let slug = base;
+  if (headingCounts) {
+    const count = (headingCounts.get(base) || 0) + 1;
+    headingCounts.set(base, count);
+    if (count > 1) slug = `${base}-${count}`;
+  }
+  const safe = escapeHtml(slug);
+  return `<h${depth} data-heading-slug="${safe}">${inner}<button type="button" class="md-h-anchor" data-heading-anchor="${safe}" title="复制章节链接" aria-label="复制章节链接">#</button></h${depth}>\n`;
 };
 let linkDepth = 0; // 正在渲染链接文字：里面的路径不能再套一层链接
 
@@ -735,12 +750,14 @@ export function renderMarkdown(src, base = assetBase, { live = false, previews =
     parseBase = base;
     parseLive = live;
     parsePreviews = previews;
+    headingCounts = new Map();
     try {
-      html = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ['target', 'data-copy'], FORBID_TAGS: ['style'] });
+      html = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ['target', 'data-copy', 'data-heading-slug', 'data-heading-anchor', 'aria-label'], FORBID_TAGS: ['style'] });
     } finally {
       parseBase = '';
       parseLive = false;
       parsePreviews = false;
+      headingCounts = null;
     }
     if (!live) capSet(mdCache, key, html);
   }

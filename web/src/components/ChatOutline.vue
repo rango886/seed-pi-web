@@ -2,7 +2,7 @@
 // 对话右侧的快速跳转悬浮窗：参考 pi 导出 HTML 的侧栏过滤方式，支持「无工具 / 用户问题 / 全部」（默认「无工具」），
 // 平时收成一列淡淡的短横线，鼠标移入展开（支持会话内搜索与图钉固定），点击精准滚动并高亮对应条目。
 import { computed, ref, watch, onUnmounted, nextTick } from 'vue';
-import { S } from '../store.js';
+import { S, setRouteAnchor, buildShareUrl, toast } from '../store.js';
 import { textOf, splitAttachments } from '../util.js';
 import Icon from './Icon.vue';
 
@@ -96,6 +96,7 @@ const allItems = computed(() => {
     if (!m) continue;
     const msgKey = String(m._k ?? '');
     const msgId = `msg:${msgKey}`;
+    const entryId = m._entryId || null;
 
     if (m.role === 'user') {
       userIndex++;
@@ -107,6 +108,7 @@ const allItems = computed(() => {
         id: msgId,
         k: msgKey,
         msgKey,
+        entryId,
         kind: 'user',
         roleLabel: '用户',
         userNo: userIndex,
@@ -124,6 +126,7 @@ const allItems = computed(() => {
           id: msgId,
           k: msgKey,
           msgKey,
+          entryId,
           kind: 'assistant',
           roleLabel: '助手',
           isError: isErr,
@@ -139,6 +142,7 @@ const allItems = computed(() => {
           id: toolId,
           k: msgKey,
           msgKey,
+          entryId,
           toolCallId: b.id || null,
           kind: 'tool',
           roleLabel: b.name || 'tool',
@@ -152,6 +156,7 @@ const allItems = computed(() => {
         id: msgId,
         k: msgKey,
         msgKey,
+        entryId,
         kind: 'bash',
         roleLabel: 'shell',
         isError: m.exitCode != null && m.exitCode !== 0,
@@ -162,6 +167,7 @@ const allItems = computed(() => {
         id: msgId,
         k: msgKey,
         msgKey,
+        entryId,
         kind: 'system',
         roleLabel: '压缩',
         ...clip(`上下文已压缩 · 之前 ${fmtTokensShort(m.tokensBefore)} tokens`),
@@ -172,6 +178,7 @@ const allItems = computed(() => {
         id: msgId,
         k: msgKey,
         msgKey,
+        entryId,
         kind: 'system',
         roleLabel: '分支',
         ...clip(t),
@@ -183,6 +190,7 @@ const allItems = computed(() => {
         id: msgId,
         k: msgKey,
         msgKey,
+        entryId,
         kind: 'system',
         roleLabel: m.customType || '消息',
         ...clip(t),
@@ -317,6 +325,13 @@ function findTarget(sc, item) {
   return byMsg?.closest?.('.mw') || byMsg || null;
 }
 
+function anchorOf(item) {
+  if (!item || typeof item === 'string') return null;
+  if (item.kind === 'tool' && item.toolCallId) return { toolCallId: item.toolCallId };
+  if (item.entryId) return { entryId: item.entryId };
+  return null;
+}
+
 async function jump(item) {
   const sc = props.scroller;
   if (!sc || !item) return;
@@ -328,7 +343,17 @@ async function jump(item) {
   }
   if (!el) return;
   if (typeof item !== 'string' && item.id) active.value = item.id;
+  const anchor = anchorOf(item);
+  if (anchor) setRouteAnchor?.(anchor, { push: false });
   scrollToEl(sc, el);
+}
+
+function copyLink(item) {
+  const anchor = anchorOf(item);
+  if (!anchor || !buildShareUrl) return;
+  setRouteAnchor?.(anchor, { push: false });
+  const url = buildShareUrl(anchor);
+  navigator.clipboard?.writeText(url).then(() => toast?.('已复制链接', 'success', 1500)).catch(() => toast?.('复制失败', 'error'));
 }
 
 function scrollActiveIntoView() {
@@ -455,6 +480,9 @@ function onSearchKey(e) {
           <span v-if="filterMode === 'user'" class="role user no">#{{ it.userNo }}</span>
           <span v-else class="role" :class="[it.kind, { err: it.isError }]">{{ it.roleLabel }}</span>
           <span class="txt">{{ it.text }}</span>
+          <span v-if="it.entryId || it.toolCallId" class="link-btn" title="复制直达链接" role="button" tabindex="-1" @click.stop="copyLink(it)">
+            <Icon name="link" :size="12" />
+          </span>
         </button>
       </div>
 
@@ -613,6 +641,17 @@ function onSearchKey(e) {
   line-height: 1.35;
 }
 .item.tool .txt { font-family: var(--font-code); }
+.link-btn {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px;
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.item:hover .link-btn { opacity: 1; }
+.link-btn:hover { background: var(--active); color: var(--text); }
 
 .status {
   flex: none;

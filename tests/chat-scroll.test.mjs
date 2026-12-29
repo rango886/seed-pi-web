@@ -28,7 +28,7 @@ async function setup(t, file = 'ChatView.vue', props = {}) {
     },
   });
   const imports = {
-    '../store.js': { S, openDirPicker: noop, restartExited: noop, viewer: false },
+    '../store.js': { S, openDirPicker: noop, restartExited: noop, viewer: false, setRouteAnchor: noop, buildShareUrl: () => '', toast: noop },
     '../settings.js': { UI: {}, view: {}, openLightbox: noop },
     '../util.js': { textOf: String, splitAttachments: (text) => ({ text, attachments: [] }) },
     '../lazy-media.js': { deferChatMedia: noop },

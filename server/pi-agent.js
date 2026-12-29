@@ -340,6 +340,7 @@ export class PiAgent extends EventEmitter {
     const res = await this.request({ type: 'get_state' });
     if (res.success && res.data) {
       this.sessionFile = res.data.sessionFile || this.sessionFile;
+      this.sessionId = res.data.sessionId || this.sessionId || null;
       this.sessionName = res.data.sessionName || null;
       this.running = !!res.data.isStreaming;
     }
@@ -351,6 +352,7 @@ export class PiAgent extends EventEmitter {
       id: this.id,
       cwd: this.cwd,
       sessionFile: this.sessionFile,
+      sessionId: this.sessionId || null,
       sessionName: this.sessionName,
       running: this.running,
       alive: this.alive,

@@ -284,10 +284,11 @@ test('rapid session switching ignores stale responses so the latest selection al
   const synthetic = (values) => new vm.SyntheticModule(Object.keys(values), function () { for (const [k, v] of Object.entries(values)) this.setExport(k, v); }, { context });
   const apiModule = synthetic({ connect: noop, fire: noop, upload: noop, ...api });
   const settings = synthetic({ UI: {}, view: vue.reactive({}) });
+  const urlRoute = synthetic(await import('../web/src/url-route.js'));
   const util = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/util.js', import.meta.url), 'utf8'), { context });
-  await util.link(async (name) => name === './api.js' ? apiModule : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name)));
+  await util.link(async (name) => name === './api.js' ? apiModule : name === './url-route.js' ? urlRoute : name === 'dompurify' ? synthetic({ default: { addHook: noop } }) : synthetic(await import(name === './icons.js' ? '../web/src/icons.js' : name)));
   const store = new vm.SourceTextModule(await fs.readFile(new URL('../web/src/store.js', import.meta.url), 'utf8'), { context });
-  await store.link(async (name) => name === './util.js' ? util : name === './api.js' ? apiModule : name === './settings.js' ? settings : synthetic(vue));
+  await store.link(async (name) => name === './util.js' ? util : name === './api.js' ? apiModule : name === './url-route.js' ? urlRoute : name === './settings.js' ? settings : synthetic(vue));
   await store.evaluate();
   const { S, openSession } = store.namespace;
   const scope = vue.effectScope();

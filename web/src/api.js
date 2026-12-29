@@ -2,10 +2,10 @@
 const params = new URLSearchParams(location.search);
 if (params.get('token')) {
   localStorage.setItem('seed-pi-web-token', params.get('token'));
-  // 只把 token 从地址栏去掉，cwd 之类的参数留给 store.js 读
+  // 只把 token 从地址栏去掉，路径、查询参数和锚点留给 store.js 读
   params.delete('token');
   const rest = params.toString();
-  history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+  history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
 }
 const token = localStorage.getItem('seed-pi-web-token') || '';
 

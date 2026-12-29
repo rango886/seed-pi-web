@@ -15,6 +15,7 @@ export const PI_FONT = "'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'De
 export const DEFAULTS = {
   // 深浅色：仅一种极简 Codex 风格，支持浅色 / 深色 / 跟随系统
   theme: 'light', // light | dark | auto
+  faviconBg: '#ffffff', // 网页标签页图标背景色（#RRGGBB）
   font: GITHUB_FONT,
   chatFont: '', // 空字符串表示跟随界面字体
   codeFont: GITHUB_CODE,
@@ -46,6 +47,45 @@ export const DEFAULTS = {
   tempRoot: '{data}/temp',
   tempName: '{date}_{time}',
 };
+
+export const FAVICON_BG_PRESETS = [
+  { label: '纯白（默认）', value: '#ffffff' },
+  { label: '墨黑', value: '#171717' },
+  { label: '钴蓝', value: '#2563eb' },
+  { label: '翠绿', value: '#059669' },
+  { label: '琥珀', value: '#d97706' },
+  { label: '绯红', value: '#e11d48' },
+  { label: '紫罗兰', value: '#7c3aed' },
+  { label: '青色', value: '#0891b2' },
+];
+
+export function normalizeHexColor(v, fallback = DEFAULTS.faviconBg) {
+  const s = String(v || '').trim();
+  const short = /^#([0-9a-fA-F]{3})$/.exec(s);
+  if (short) {
+    const [r, g, b] = short[1];
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+  return fallback;
+}
+
+/** 按背景亮度自动选高对比度前景（浅底深字 / 深底白字） */
+export function faviconFgOf(bg) {
+  const hex = normalizeHexColor(bg);
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 150 ? '#171717' : '#ffffff';
+}
+
+export function buildFaviconDataUrl(bg) {
+  const fill = normalizeHexColor(bg);
+  const fg = faviconFgOf(fill);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32" shape-rendering="geometricPrecision"><rect width="32" height="32" rx="8" fill="${fill}"/><path fill="${fg}" d="M6 14C6 10 8 8 12 8H26V12H22V18C22 19.5 22.5 20 24 20H26V24H24C20 24 18 22 18 18V12H14V15C14 19 13.5 21.5 12 24H8C9.5 21 10 18.5 10 15V12C8.5 12 7 12.5 6 14Z"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
 
 export const FONT_PRESETS = [
   { label: '系统默认', value: SYSTEM_FONT },
@@ -142,6 +182,7 @@ if (oldVer < 25) {
 }
 if (saved.topStatus === undefined && saved.statusBar === 'hidden') saved.topStatus = false;
 if (typeof saved.topStatus !== 'boolean') delete saved.topStatus;
+if (saved.faviconBg !== undefined) saved.faviconBg = normalizeHexColor(saved.faviconBg);
 delete saved.showUsage;
 delete saved.statusBar;
 delete saved.statusDivider;
@@ -231,12 +272,30 @@ export function buildFontStack(font, mono = false) {
 const mql = window.matchMedia('(prefers-color-scheme: dark)');
 
 let lastFontKey = '';
+let lastFaviconBg = '';
+
+function applyFavicon(bg) {
+  if (typeof document === 'undefined' || !document.head) return;
+  const fill = normalizeHexColor(bg);
+  if (fill === lastFaviconBg) return;
+  lastFaviconBg = fill;
+  let link = document.querySelector('link[rel~="icon"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    document.head.appendChild(link);
+  }
+  link.type = 'image/svg+xml';
+  link.href = buildFaviconDataUrl(fill);
+}
 
 function apply() {
   const r = document.documentElement;
   const dark = UI.theme === 'dark' || (UI.theme === 'auto' && mql.matches);
   view.dark = dark;
   r.dataset.theme = dark ? 'dark' : 'light';
+  applyFavicon(UI.faviconBg);
   const set = (k, v) => r.style.setProperty(k, v);
   const font = buildFontStack(UI.font);
   const chatFont = buildFontStack(UI.chatFont || UI.font);

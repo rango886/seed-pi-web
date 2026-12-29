@@ -239,7 +239,13 @@ function queryJumpTarget(sc, jump) {
   }
   if (jump.entryId) {
     const el = sc.querySelector?.(`[data-entry="${CSS.escape(jump.entryId)}"]`);
-    if (el) return el.closest?.('.mw') || el;
+    if (el) {
+      if (jump.heading) {
+        const h = el.querySelector?.(`[data-heading-slug="${CSS.escape(jump.heading)}"]`);
+        if (h) return h;
+      }
+      return el.closest?.('.mw') || el;
+    }
   }
   return null;
 }
