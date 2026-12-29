@@ -91,8 +91,8 @@ test('TopStatus uses concise Chinese labels and never calls compact on click', a
 
   const scope = vue.effectScope();
   const state = scope.run(() => mod.namespace.default.setup({}, { expose() {} }));
-  const texts = [...state.items.value.map((it) => it.text)];
-  assert.deepEqual(texts, ['入1.2k', '出3.4k', '读80k', '写5.0k', '命中92.5%', '费$0.123', '上下文22.5%/200k']);
+  const texts = [...state.items.value.map((it) => `${it.label} ${it.value}`)];
+  assert.deepEqual(texts, ['入 1.2k', '出 3.4k', '读 80k', '写 5.0k', '命中 92.5%', '费 $0.123', '上下文 22.5%/200k']);
   state.showSessionInfo();
   assert.equal(openedInfo, 1);
   scope.stop();
