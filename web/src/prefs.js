@@ -5,15 +5,53 @@
 //   写：先改内存，再攒一小会儿（300ms）把改动的键一次发给后端
 // 所以项目里其他地方照旧写 localStorage.getItem / setItem，实际读写的是后端那份。
 //
-// 例外：访问令牌（seed-pi-web-token）必须留在浏览器里——要先拿着它才能找后端要设置。
+// 例外：
+//   1. LOCAL_ONLY（访问令牌、存储位置开关本身）必须留在浏览器真实 localStorage；
+//   2. SERVER_ONLY（设置项、输入历史、最近模型、附件草稿、已读状态、上下文用量缓存）始终同步到后端 prefs.json；
+//   3. 其余 seed-pi-web-* 键（侧栏展开/宽度、视图筛选/排序/折叠、当前目录/会话、打开的标签页等界面状态）
+//      跟随 seed-pi-web-ui-storage 开关：'server'（默认，存后端文件）或 'browser'（仅本浏览器）。
 // 这个文件必须在其他模块之前加载完（见 main.js），因为 settings.js 等模块一加载就会读设置。
-const LOCAL_ONLY = new Set(['seed-pi-web-token']);
+export const UI_STORAGE_KEY = 'seed-pi-web-ui-storage';
+export const LOCAL_ONLY = new Set(['seed-pi-web-token', UI_STORAGE_KEY]);
+export const SERVER_ONLY = new Set([
+  'seed-pi-web-settings',
+  'seed-pi-web-history',
+  'seed-pi-web-recent-models',
+  'seed-pi-web-attachments',
+  'seed-pi-web-seen',
+  'seed-pi-web-context-usage',
+]);
 const real = window.localStorage;
 const data = new Map();
 const pendingSet = new Map();
 const pendingRemove = new Set();
 let timer = null;
 let frozen = false; // 导入备份时冻结：后面不再往后端写，免得把刚导入的内容盖回去
+
+const readUiMode = () => (real.getItem(UI_STORAGE_KEY) === 'browser' ? 'browser' : 'server');
+let uiMode = readUiMode();
+const isLocalKey = (k) => LOCAL_ONLY.has(k) || (uiMode === 'browser' && k.startsWith('seed-pi-web-') && !SERVER_ONLY.has(k));
+
+/** 读取当前界面状态存储位置：'server'（默认）或 'browser' */
+export function getUiStorageMode() {
+  return uiMode;
+}
+
+/** 切换界面状态存储位置；从 'server' 切到 'browser' 时顺手把当前界面状态拷贝一份到浏览器 */
+export function setUiStorageMode(next) {
+  const mode = next === 'browser' ? 'browser' : 'server';
+  if (mode === uiMode) return mode;
+  if (mode === 'browser') {
+    for (const [k, v] of data.entries()) {
+      if (k.startsWith('seed-pi-web-') && !LOCAL_ONLY.has(k) && !SERVER_ONLY.has(k)) {
+        real.setItem(k, v);
+      }
+    }
+  }
+  uiMode = mode;
+  real.setItem(UI_STORAGE_KEY, mode);
+  return mode;
+}
 
 function token() {
   return new URLSearchParams(location.search).get('token') || real.getItem('seed-pi-web-token') || '';
@@ -56,13 +94,13 @@ export function freezePrefs() {
 const store = {
   getItem(k) {
     k = String(k);
-    if (LOCAL_ONLY.has(k)) return real.getItem(k);
+    if (isLocalKey(k)) return real.getItem(k);
     return data.has(k) ? data.get(k) : null;
   },
   setItem(k, v) {
     k = String(k);
     v = String(v);
-    if (LOCAL_ONLY.has(k)) return real.setItem(k, v);
+    if (isLocalKey(k)) return real.setItem(k, v);
     if (data.get(k) === v) return;
     data.set(k, v);
     pendingRemove.delete(k);
@@ -71,7 +109,7 @@ const store = {
   },
   removeItem(k) {
     k = String(k);
-    if (LOCAL_ONLY.has(k)) return real.removeItem(k);
+    if (isLocalKey(k)) return real.removeItem(k);
     if (!data.has(k)) return;
     data.delete(k);
     pendingSet.delete(k);

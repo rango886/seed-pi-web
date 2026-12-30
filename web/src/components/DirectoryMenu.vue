@@ -7,7 +7,11 @@ import Icon from './Icon.vue';
 
 // variant：side = 侧栏竖向列表项；icon = 顶栏图标按钮
 // mode：new = 选完目录直接新建会话；compose = 输入前换目录（保留草稿）
-const props = defineProps({ mode: { type: String, default: 'new' }, variant: { type: String, default: 'side' } });
+const props = defineProps({
+  mode: { type: String, default: 'new' },
+  variant: { type: String, default: 'side' },
+  label: { type: String, default: '选择目录' },
+});
 const emit = defineEmits(['select']);
 const trigger = ref(null);
 const panel = ref(null);
@@ -127,11 +131,11 @@ onUnmounted(() => {
     title="选择目录并新建对话 (Alt+Shift+N)"
     aria-haspopup="dialog"
     :aria-expanded="opened"
-    aria-label="选择目录"
+    :aria-label="label"
     @click="toggle"
   >
     <Icon name="folderplus" :size="variant === 'side' ? 16 : 17" class="dicon" />
-    <span v-if="variant === 'side'" class="ellipsis">选择目录</span>
+    <span v-if="variant === 'side'" class="ellipsis">{{ label }}</span>
   </button>
   <Teleport to="body">
     <div v-if="opened" ref="panel" class="directory-menu" :style="position" role="dialog" :aria-label="mode === 'new' ? '选择目录并新建会话' : '选择工作目录'" @keydown="keydown">

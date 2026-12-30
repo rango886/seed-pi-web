@@ -3,12 +3,23 @@ import { computed, ref, watch, nextTick } from 'vue';
 import { UI, DEFAULTS, FONT_PRESETS, MONO_PRESETS, FAVICON_BG_PRESETS, normalizeHexColor, buildFaviconDataUrl, view, resetSettings } from '../settings.js';
 import { toast, readBackup, restoreBackup } from '../store.js';
 import { DISPLAY_MODES } from '../block-display.js';
-import { flushPrefs, freezePrefs } from '../prefs.js';
+import { flushPrefs, freezePrefs, getUiStorageMode, setUiStorageMode } from '../prefs.js';
 import Icon from './Icon.vue';
 
 const close = () => (view.settingsOpen = false);
 const fileInput = ref(null);
 const modalEl = ref(null);
+const uiStorageMode = ref(getUiStorageMode());
+function changeUiStorage(mode) {
+  if (mode === uiStorageMode.value) return;
+  uiStorageMode.value = setUiStorageMode(mode);
+  toast(mode === 'browser' ? '已切到仅本浏览器（已复制当前界面状态），刷新页面后生效' : '已切到同步到文件，刷新页面后生效');
+}
+const sideButtons = [
+  ['newShow', 'newLabel', '当前目录', '隐藏后 Alt+N 照样能用'],
+  ['tempShow', 'tempLabel', '临时对话', '隐藏后 Alt+T 照样能用'],
+  ['dirShow', 'dirLabel', '选择目录', '隐藏后 Alt+Shift+N 照样能用'],
+];
 
 watch(
   () => view.settingsOpen,
@@ -285,22 +296,38 @@ const layoutSliders = [
             </div>
           </section>
 
+          <!-- 存储 -->
+          <section>
+            <h3>存储</h3>
+            <div class="card">
+              <div class="item" title="设置项、输入历史、最近模型、附件草稿与未读状态始终同步到后端文件；侧栏展开/宽度、视图筛选、当前目录/会话等界面状态按此开关存储（切换后刷新页面生效）">
+                <span class="label">界面状态存储位置</span>
+                <div class="seg" role="group" aria-label="界面状态存储位置">
+                  <button :class="{ on: uiStorageMode === 'server' }" :aria-pressed="uiStorageMode === 'server'" @click="changeUiStorage('server')">同步到文件</button>
+                  <button :class="{ on: uiStorageMode === 'browser' }" :aria-pressed="uiStorageMode === 'browser'" @click="changeUiStorage('browser')">仅本浏览器</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- 侧栏按钮 -->
           <section>
             <h3>侧栏按钮</h3>
             <div class="card">
-              <label class="item" title="隐藏后 Alt+N 照样能用">
-                <span class="label">显示「当前目录」按钮</span>
-                <input v-model="UI.newShow" type="checkbox" class="switch" />
-              </label>
-              <label class="item" title="隐藏后 Alt+T 照样能用">
-                <span class="label">显示「临时对话」按钮</span>
-                <input v-model="UI.tempShow" type="checkbox" class="switch" />
-              </label>
-              <label class="item" title="隐藏后 Alt+Shift+N 照样能用">
-                <span class="label">显示「选择目录」按钮</span>
-                <input v-model="UI.dirShow" type="checkbox" class="switch" />
-              </label>
+              <div v-for="[showKey, labelKey, defaultLabel, hint] in sideButtons" :key="showKey" class="side-btn-row" :title="hint">
+                <label class="item">
+                  <span class="label">显示「{{ defaultLabel }}」按钮</span>
+                  <input v-model="UI[showKey]" type="checkbox" class="switch" />
+                </label>
+                <input
+                  v-if="UI[showKey]"
+                  v-model.trim="UI[labelKey]"
+                  type="text"
+                  class="input side-btn-input"
+                  :aria-label="`${defaultLabel}按钮文字`"
+                  :placeholder="`默认：${defaultLabel}`"
+                />
+              </div>
             </div>
           </section>
 
@@ -441,6 +468,8 @@ select.input { cursor: pointer; width: 100%; }
 .input.mono { font-family: var(--font-code); font-size: var(--fs-sm); }
 .input.num { width: 80px; }
 .item:has(.input.num) .val { flex-basis: auto; }
+.side-btn-row { display: flex; flex-direction: column; }
+.side-btn-input { margin: -2px 0 8px; }
 .foot { display: flex; align-items: center; flex: none; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--line-2); }
 
 @media (max-width: 520px) {

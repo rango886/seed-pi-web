@@ -68,6 +68,9 @@ onUnmounted(() => {
   hideTip();
 });
 const base = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || p;
+const newBtnLabel = computed(() => UI.newLabel?.trim() || '当前目录');
+const tempBtnLabel = computed(() => UI.tempLabel?.trim() || '临时对话');
+const dirBtnLabel = computed(() => UI.dirLabel?.trim() || '选择目录');
 
 // 排序和显示设置跟随当前模式，各自记忆。
 const sortBy = computed(() => cur.value.sort);
@@ -374,15 +377,15 @@ function sessionMenu(e, s) {
     >
       <!-- 竖向快捷新建操作：当前目录 / 临时对话 / 选择目录 -->
       <div v-if="UI.newShow || UI.tempShow || UI.dirShow" class="nav-actions">
-        <button v-if="UI.newShow" type="button" class="nav-item" :title="`在当前目录新建对话 (Alt+N)\n${S.cwd || ''}`" @click="newHere">
+        <button v-if="UI.newShow" type="button" class="nav-item" :aria-label="newBtnLabel" :title="`在当前目录新建对话 (Alt+N)\n${S.cwd || ''}`" @click="newHere">
           <Icon name="newchat" :size="16" class="nicon" />
-          <span class="ellipsis">当前目录</span>
+          <span class="ellipsis">{{ newBtnLabel }}</span>
         </button>
-        <button v-if="UI.tempShow" type="button" class="nav-item" title="新建临时文件夹并开启对话 (Alt+T)" @click="newTemp">
+        <button v-if="UI.tempShow" type="button" class="nav-item" :aria-label="tempBtnLabel" title="新建临时文件夹并开启对话 (Alt+T)" @click="newTemp">
           <Icon name="tempchat" :size="16" class="nicon" />
-          <span class="ellipsis">临时对话</span>
+          <span class="ellipsis">{{ tempBtnLabel }}</span>
         </button>
-        <DirectoryMenu v-if="UI.dirShow" @select="closeDrawer" />
+        <DirectoryMenu v-if="UI.dirShow" :label="dirBtnLabel" @select="closeDrawer" />
       </div>
 
       <!-- 收藏的对话（不加前置星标图标，保持整列左对齐） -->

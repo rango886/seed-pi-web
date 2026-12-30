@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export const LOCAL_ONLY = new Set(['seed-pi-web-token']);
+export const LOCAL_ONLY = new Set(['seed-pi-web-token', 'seed-pi-web-ui-storage']);
 const okKey = (k) => typeof k === 'string' && k.startsWith('seed-pi-web-') && !LOCAL_ONLY.has(k);
 
 /** 只留 seed-pi-web-* 开头、值是字符串的键 */

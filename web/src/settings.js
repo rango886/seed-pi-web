@@ -44,6 +44,9 @@ export const DEFAULTS = {
   newShow: true, // 侧栏显示「当前目录」按钮
   dirShow: true, // 侧栏显示「选择目录」按钮
   tempShow: true, // 侧栏显示「临时对话」按钮
+  newLabel: '', // 侧栏「当前目录」按钮自定义文字（留空用默认）
+  dirLabel: '', // 侧栏「选择目录」按钮自定义文字（留空用默认）
+  tempLabel: '', // 侧栏「临时对话」按钮自定义文字（留空用默认）
   tempRoot: '{data}/temp',
   tempName: '{date}_{time}',
 };
